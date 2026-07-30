@@ -239,6 +239,11 @@ def main():
     ap.add_argument("--vfdb", default=str(default_vfdb),
                     help="VFDB fasta（腳本的 -db 參數）")
 
+    ap.add_argument("--blast_identity", type=float, default=95,
+                    help="VFDB blastn minimum percent identity")
+    ap.add_argument("--blast_scovs_min", type=float, default=0,
+                    help="VFDB blastn minimum coverage percentage; reverse contig mode filters qcovs, reads mode filters scovs")
+
     # Optional: step control
     ap.add_argument("--skip_len_filter", action="store_true", help="跳過 SeqKit 長度過濾（不建議）")
     ap.add_argument("--skip_rm_human", action="store_true", help="跳過去除人類序列（不建議）")
@@ -471,22 +476,26 @@ def main():
         ensure_exists(blast_script, "blast script")
         ensure_exists(Path(args.vfdb), "VFDB fasta")
 
-        def run_blast(input_fp: Path, tag: str):
+        def run_blast(input_fp: Path, tag: str, reverse_query_db: bool = False):
             out_fp_perfix = f"{sid}.{tag}.blastn"
-            run_cmd(
-                ["bash", str(blast_script),
-                 "-db", str(Path(args.vfdb)),
-                 "-i", str(input_fp),
-                 "--prefix", str(out_fp_perfix),
-                 "--outdir", str(blast_dir)],
-                log_fp
-            )
+            blast_cmd = [
+                "bash", str(blast_script),
+                "-db", str(Path(args.vfdb)),
+                "-i", str(input_fp),
+                "--prefix", str(out_fp_perfix),
+                "--outdir", str(blast_dir),
+                "--identity", str(args.blast_identity),
+                "--scovs_min", str(args.blast_scovs_min),
+            ]
+            if reverse_query_db:
+                blast_cmd.append("--reverse_query_db")
+            run_cmd(blast_cmd, log_fp)
             out_fp = blast_dir / f"{out_fp_perfix}.blast.tsv"
             ensure_exists(out_fp, "blastn result")
 
         run_blast(rmhum_fasta, "rmhum_reads")
         if contigs_available:
-            run_blast(contigs_fa, "denovo_contigs")
+            run_blast(contigs_fa, "denovo_contigs", reverse_query_db=True)
         else:
             note("[INFO] STEP 6 SKIP: denovo_contigs blastn skipped because no usable Flye contigs were produced.", log_fp)
         note("STEP 6 DONE: blastn with VFDB", log_fp)

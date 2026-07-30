@@ -49,18 +49,6 @@
       box-shadow: var(--shadow);
     }
 
-    .hero::after {
-      content: "";
-      position: absolute;
-      width: 360px;
-      height: 360px;
-      right: -120px;
-      top: -100px;
-      border-radius: 50%;
-      background: conic-gradient(from 20deg, rgba(49,95,70,.16), rgba(198,146,47,.20), rgba(49,95,70,.08));
-      filter: blur(1px);
-    }
-
     .eyebrow {
       display: inline-flex;
       gap: 8px;
@@ -77,8 +65,6 @@
     }
 
     h1 {
-      position: relative;
-      z-index: 1;
       max-width: 760px;
       margin: 0;
       font-size: clamp(34px, 6vw, 72px);
@@ -87,8 +73,6 @@
     }
 
     .intro {
-      position: relative;
-      z-index: 1;
       max-width: 760px;
       margin: 22px 0 0;
       color: #465247;
@@ -103,15 +87,47 @@
       margin-top: 24px;
     }
 
+    .tab-bar {
+      display: flex;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .tab-button {
+      border: 1px solid rgba(49,95,70,.18);
+      border-radius: 999px;
+      padding: 11px 16px;
+      color: var(--leaf);
+      background: rgba(255,255,255,.68);
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: none;
+    }
+
+    .tab-button.active {
+      color: white;
+      background: linear-gradient(135deg, var(--leaf), #1e3f31);
+      box-shadow: 0 12px 28px rgba(49, 95, 70, .24);
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
     .card {
       border: 1px solid var(--line);
       border-radius: 28px;
       background: var(--panel);
       box-shadow: 0 14px 38px rgba(55, 47, 28, 0.10);
       backdrop-filter: blur(8px);
+      padding: 24px;
     }
 
-    form.card { padding: 24px; }
     .side.card { padding: 22px; }
 
     .section-title {
@@ -124,11 +140,61 @@
       letter-spacing: -0.02em;
     }
 
+    .stage-stack {
+      display: grid;
+      gap: 16px;
+    }
+
+    .stage-card {
+      border: 1px solid #d7ccb5;
+      border-radius: 22px;
+      padding: 18px;
+      background: rgba(255, 255, 255, .52);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
+    }
+
+    .stage-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .stage-kicker {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(49,95,70,.10);
+      color: var(--leaf);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+
+    .stage-card h3 {
+      margin: 8px 0 4px;
+      font-size: 20px;
+      letter-spacing: -.02em;
+    }
+
+    .stage-note {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+      max-width: 640px;
+    }
+
     .grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
     }
+
+    .full { grid-column: 1 / -1; }
 
     label {
       display: grid;
@@ -154,12 +220,22 @@
       box-shadow: 0 0 0 4px rgba(102, 143, 87, .16);
     }
 
-    input[type="file"] {
-      padding: 10px;
-      background: #fffdf7;
+    .picker {
+      display: grid;
+      gap: 10px;
     }
 
-    .full { grid-column: 1 / -1; }
+    .picker-actions,
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .actions {
+      margin-top: 18px;
+    }
 
     details {
       grid-column: 1 / -1;
@@ -195,14 +271,6 @@
     }
 
     .check input { width: auto; }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      margin-top: 18px;
-    }
 
     button {
       border: 0;
@@ -294,9 +362,202 @@
       font-size: 13px;
     }
 
+    .workflow-shell {
+      display: grid;
+      gap: 18px;
+      margin-top: 24px;
+    }
+
+    .workflow-hero {
+      display: grid;
+      gap: 18px;
+    }
+
+    .workflow-band {
+      display: grid;
+      gap: 14px;
+      padding: 18px;
+      border: 1px solid #d7ccb5;
+      border-radius: 22px;
+      background: rgba(255,255,255,.52);
+    }
+
+    .workflow-strip {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .flow-card {
+      border: 1px solid #ddd2bc;
+      border-radius: 18px;
+      padding: 16px;
+      background: rgba(251,248,239,.9);
+    }
+
+    .flow-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(198,146,47,.14);
+      color: #7d5b17;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+
+    .flow-line {
+      margin-top: 12px;
+      color: #30443b;
+      font-size: 14px;
+      line-height: 1.8;
+    }
+
+    .workflow-image {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid #ddd2bc;
+      border-radius: 18px;
+      background: #fffdf7;
+    }
+
+    .workflow-map {
+      position: relative;
+      width: 100%;
+    }
+
+    .workflow-hotspot {
+      position: absolute;
+      padding: 0;
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      border-radius: 30px;
+      background: rgba(49, 95, 70, 0.08);
+      color: inherit;
+      cursor: help;
+      box-shadow: none;
+      appearance: none;
+      transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+
+    .workflow-hotspot:hover,
+    .workflow-hotspot:focus-visible {
+      background: rgba(198, 146, 47, 0.12);
+      box-shadow: 0 0 0 0px rgba(198, 146, 47, 0.16);
+      outline: none;
+      z-index: 3;
+    }
+
+    .workflow-tooltip {
+      position: absolute;
+      left: 14px;
+      bottom: calc(100% + 12px);
+      width: min(280px, 32vw);
+      padding: 12px 14px;
+      border-radius: 16px;
+      color: #f7fbf6;
+      background: rgba(23, 33, 26, 0.94);
+      box-shadow: 0 18px 38px rgba(0,0,0,.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity .18s ease, transform .18s ease;
+    }
+
+    .workflow-hotspot:hover .workflow-tooltip,
+    .workflow-hotspot:focus-visible .workflow-tooltip {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .workflow-tooltip h4 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      line-height: 1.35;
+    }
+
+    .workflow-tooltip p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: rgba(247, 251, 246, 0.9);
+    }
+
+    .workflow-tooltip.right {
+      left: auto;
+      right: 14px;
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .step-card {
+      border: 1px solid #d7ccb5;
+      border-radius: 22px;
+      padding: 18px;
+      background: rgba(255,255,255,.58);
+      transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+      scroll-margin-top: 24px;
+    }
+
+    .step-card.highlight {
+      border-color: rgba(198, 146, 47, .95);
+      background: rgba(255, 250, 234, .92);
+      box-shadow: 0 0 0 4px rgba(198, 146, 47, .16), 0 16px 34px rgba(55, 47, 28, .12);
+    }
+
+    .step-num {
+      display: inline-flex;
+      width: 34px;
+      height: 34px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(49,95,70,.10);
+      color: var(--leaf);
+      font-weight: 800;
+    }
+
+    .step-card h3 {
+      margin: 12px 0 8px;
+      font-size: 20px;
+      letter-spacing: -.02em;
+    }
+
+    .step-card p {
+      margin: 0 0 10px;
+      color: #475649;
+      line-height: 1.75;
+      font-size: 14px;
+    }
+
+    .step-card p:last-of-type {
+      margin-bottom: 0;
+    }
+
+    .step-card a {
+      color: var(--leaf);
+      font-weight: 800;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 3px;
+    }
+
+    .step-meta {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
     @media (max-width: 900px) {
       .layout, .grid { grid-template-columns: 1fr; }
       .checks { grid-template-columns: 1fr 1fr; }
+      .workflow-strip, .steps-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -306,110 +567,361 @@
       <div class="eyebrow">Local browser UI + WSL pipeline runner</div>
       <h1>Detect potential pathogen genome</h1>
       <p class="intro">
-        選擇 reads 檔案、填入 sample ID 與資料庫路徑後，這個介面會透過本機 API 呼叫原本的
-        <strong>Detect_potential_pathogen_pipeline.py</strong>。Windows 使用者可用 WSL 執行分析，但全程用瀏覽器操作。
+        Split the workflow into two independent cells. The upper cell runs Dorado basecall + demux from POD5,
+        and the lower cell runs the detect pipeline from one selected FASTQ or FASTA file.
       </p>
     </section>
 
+    <div class="tab-bar" role="tablist" aria-label="Main tabs">
+      <button id="runTabBtn" class="tab-button active" type="button" data-tab-target="runPanel">Run Pipeline</button>
+      <button id="workflowTabBtn" class="tab-button" type="button" data-tab-target="workflowPanel">Workflow & Steps</button>
+    </div>
+
+    <section id="runPanel" class="tab-panel active">
     <section class="layout">
-      <form id="jobForm" class="card">
+      <section class="card">
         <h2 class="section-title">Run pipeline <span id="health" class="hint">checking server...</span></h2>
 
-        <div class="grid">
-          <label class="full">
-            Reads FASTQ / FASTA
-            <input name="reads" type="file" accept=".fastq,.fq,.fasta,.fa,.fastq.gz,.fq.gz,.fasta.gz,.fa.gz,.gz" required>
-          </label>
-
-          <label>
-            Sample ID
-            <input name="sample_id" placeholder="Sample_001" required>
-          </label>
-
-          <label>
-            Runtime
-            <select name="runtime">
-              <option value="auto">auto: Windows uses WSL</option>
-              <option value="wsl">WSL</option>
-              <option value="native">native Python</option>
-            </select>
-          </label>
-
-          <label>
-            Threads
-            <input name="threads" type="number" min="1" value="8">
-          </label>
-
-          <label>
-            Minimum read length
-            <input name="min_len" type="number" min="1" value="200">
-          </label>
-
-          <label class="full">
-            Human minimap2 index
-            <input name="human_index" placeholder="/home/user/reference/hg38.mmi" required>
-          </label>
-
-          <details open>
-            <summary>Database and report settings</summary>
-            <div class="grid" style="margin-top:14px">
-              <label>
-                Kraken2 DB
-                <input name="kraken_db" value="/home/yilun/YiLun/kraken_database/standard">
+        <div class="stage-stack">
+          <section class="stage-card">
+            <div class="stage-head">
+              <div>
+                <div class="stage-kicker">Cell 1</div>
+                <h3>Dorado basecall + demux</h3>
+                <p class="stage-note">Select a POD5 file or folder, then run Dorado basecalling with <code>--no-trim</code> and demultiplex to FASTQ.</p>
+              </div>
+            </div>
+            <div class="grid">
+              <label class="full picker">
+                POD5 input
+                <input id="readsPathInput" placeholder="Select a POD5 file or folder" readonly>
+                <div class="picker-actions">
+                  <button id="pickPod5FileBtn" type="button" class="secondary">Select POD5 file</button>
+                  <button id="pickPod5DirBtn" type="button" class="secondary">Select POD5 folder</button>
+                </div>
               </label>
+
               <label>
-                Recentrifuge taxonomy DB
-                <input name="rcf_taxdb" value="/home/yilun/YiLun/kraken_database/standard">
+                Runtime
+                <select id="doradoRuntimeInput">
+                  <option value="auto">auto: Windows uses WSL</option>
+                  <option value="wsl">WSL</option>
+                  <option value="native">native Python</option>
+                </select>
               </label>
+
               <label>
-                Recentrifuge conda env
-                <input name="rcf_env" value="DPPP-rcf">
+                Dorado model
+                <select id="doradoModelInput">
+                  <option value="fast">fast</option>
+                  <option value="hac" selected>hac</option>
+                  <option value="sup">sup</option>
+                </select>
               </label>
+
               <label>
-                Kraken confidence
-                <input name="kraken_sc" type="number" step="0.01" min="0" max="1" value="0.2">
+                Dorado device
+                <select id="doradoDeviceInput">
+                  <option value="auto" selected>auto</option>
+                  <option value="cpu">cpu</option>
+                  <option value="cuda:all">cuda:all</option>
+                </select>
               </label>
+
+              <label>
+                Dorado kit name
+                <input id="doradoKitInput" placeholder="SQK-RBK114-24">
+              </label>
+
+              <label class="full picker">
+                Dorado output root folder
+                <input id="doradoOutdirInput" placeholder="Select Dorado output folder" readonly>
+                <div class="picker-actions">
+                  <button id="pickDoradoOutdirBtn" type="button" class="secondary">Select output folder</button>
+                </div>
+              </label>
+
+              <div class="actions full">
+                <button id="startDoradoBtn" type="button">Start Dorado basecall + demux</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="stage-card">
+            <div class="stage-head">
+              <div>
+                <div class="stage-kicker">Cell 2</div>
+                <h3>Detect pipeline</h3>
+                <p class="stage-note">Select one FASTQ or FASTA reads file and run the detect pipeline independently.</p>
+              </div>
+            </div>
+            <div class="grid">
+              <label class="full picker">
+                Detect pipeline reads
+                <input id="detectReadsPathInput" placeholder="Select demux FASTQ/FASTA file" readonly>
+                <div class="picker-actions">
+                  <button id="pickDetectReadsBtn" type="button" class="secondary">Select reads file</button>
+                </div>
+              </label>
+
+              <label>
+                Sample ID
+                <input id="sampleIdInput" placeholder="Sample_001">
+              </label>
+
+              <label>
+                Runtime
+                <select id="detectRuntimeInput">
+                  <option value="auto">auto: Windows uses WSL</option>
+                  <option value="wsl">WSL</option>
+                  <option value="native">native Python</option>
+                </select>
+              </label>
+
+              <label>
+                Threads
+                <input id="threadsInput" type="number" min="1" value="8">
+              </label>
+
+              <label>
+                Minimum read length
+                <input id="minLenInput" type="number" min="1" value="200">
+              </label>
+
               <label class="full">
-                Optional output folder on this computer
-                <input name="outdir" placeholder="leave empty to use web_runs/results">
+                Human minimap2 index
+                <input id="humanIndexInput" placeholder="/home/user/reference/hg38.mmi">
               </label>
-            </div>
-          </details>
 
-          <details>
-            <summary>Skip selected steps for testing or reruns</summary>
-            <div class="checks">
-              <label class="check"><input name="skip_len_filter" type="checkbox"> skip length filter</label>
-              <label class="check"><input name="skip_rm_human" type="checkbox"> skip human removal</label>
-              <label class="check"><input name="skip_flye" type="checkbox"> skip Flye</label>
-              <label class="check"><input name="skip_kraken" type="checkbox"> skip Kraken</label>
-              <label class="check"><input name="skip_mapping" type="checkbox"> skip mapping</label>
-              <label class="check"><input name="skip_blast" type="checkbox"> skip blastn</label>
+              <details open>
+                <summary>Database and report settings</summary>
+                <div class="grid" style="margin-top:14px">
+                  <label>
+                    Kraken2 DB
+                    <input id="krakenDbInput" value="/home/yilun/YiLun/kraken_database/standard">
+                  </label>
+                  <label>
+                    Recentrifuge taxonomy DB
+                    <input id="rcfTaxdbInput" value="/home/yilun/YiLun/kraken_database/standard">
+                  </label>
+                  <label>
+                    Recentrifuge conda env
+                    <input id="rcfEnvInput" value="DPPP-rcf">
+                  </label>
+                  <label>
+                    Kraken confidence
+                    <input id="krakenScInput" type="number" step="0.01" min="0" max="1" value="0.2">
+                  </label>
+                  <label>
+                    VFDB blastn identity (%)
+                    <input id="blastIdentityInput" type="number" step="0.1" min="0" max="100" value="95">
+                  </label>
+                  <label>
+                    VFDB coverage (%)
+                    <input id="blastScovsMinInput" type="number" step="0.1" min="0" max="100" value="0">
+                  </label>
+                  <label class="full picker">
+                    Detect pipeline output root folder
+                    <input id="detectOutdirInput" placeholder="Select detect output folder" readonly>
+                    <div class="picker-actions">
+                      <button id="pickDetectOutdirBtn" type="button" class="secondary">Select output folder</button>
+                    </div>
+                  </label>
+                </div>
+              </details>
+
+              <details>
+                <summary>Skip selected steps for testing or reruns</summary>
+                <div class="checks">
+                  <label class="check"><input id="skipLenFilterInput" type="checkbox"> skip length filter</label>
+                  <label class="check"><input id="skipRmHumanInput" type="checkbox"> skip human removal</label>
+                  <label class="check"><input id="skipFlyeInput" type="checkbox"> skip Flye</label>
+                  <label class="check"><input id="skipKrakenInput" type="checkbox"> skip Kraken</label>
+                  <label class="check"><input id="skipMappingInput" type="checkbox"> skip mapping</label>
+                  <label class="check"><input id="skipBlastInput" type="checkbox"> skip blastn</label>
+                </div>
+              </details>
+
+              <div class="actions full">
+                <button id="startDetectBtn" type="button">Start detect pipeline</button>
+              </div>
             </div>
-          </details>
+          </section>
         </div>
 
         <div class="actions">
-          <button id="submitBtn" type="submit">Start analysis</button>
           <button id="cancelBtn" type="button" class="secondary" disabled>Cancel current job</button>
-          <span class="hint">執行中請保持 server terminal 開啟。</span>
+          <span class="hint">Keep the server terminal open while jobs are running.</span>
         </div>
 
         <div id="error" class="toast" hidden></div>
-      </form>
+      </section>
 
       <aside class="side card">
         <h2 class="section-title">Job monitor <span id="status" class="status">idle</span></h2>
-        <div class="hint" id="jobMeta">尚未送出工作。</div>
+        <div class="hint" id="jobMeta">No job started yet.</div>
         <pre id="logBox">Pipeline log will appear here after a job starts.</pre>
         <div id="files" class="files"></div>
       </aside>
     </section>
+    </section>
+
+    <section id="workflowPanel" class="tab-panel">
+      <div class="workflow-shell">
+        <section class="card workflow-hero">
+          <div class="section-title">Workflow Overview <span class="hint">Draft version based on the current implementation</span></div>
+          <div class="workflow-band">
+            <div class="workflow-map">
+              <img class="workflow-image" src="/web-assets/Pipeline_en.png" alt="Pipeline workflow overview">
+
+              <button class="workflow-hotspot" type="button" data-step-targets="step-dorado-basecaller step-dorado-demux step-seqkit step-rm-human" style="left: 0.5%; top: 0.2%; width: 40.5%; height: 28.5%;" aria-label="Step 1 sample preprocessing through host removal">
+                <span class="workflow-tooltip">
+                  <h4>Sample preprocessing</h4>
+                  <p>Starts from POD5 input, performs basecalling and demux, filters reads by length, then removes host sequences before downstream analysis.</p>
+                </span>
+              </button>
+
+              <button class="workflow-hotspot" type="button" data-step-target="step-flye" style="left: 42%; top: 0.2%; width: 26.8%; height: 28.5%;" aria-label="Step 2 Flye de novo assembly">
+                <span class="workflow-tooltip">
+                  <h4>Flye assembly</h4>
+                  <p>Builds de novo contigs from human-removed reads. If no usable assembly is produced, later contig-based analyses are skipped.</p>
+                </span>
+              </button>
+
+              <button class="workflow-hotspot" type="button" data-step-target="step-kraken" style="left: 70%; top: 0.2%; width: 29%; height: 28.5%;" aria-label="Step 3 Kraken2 classification and report generation">
+                <span class="workflow-tooltip right">
+                  <h4>Kraken2 + Recentrifuge</h4>
+                  <p>Classifies reads or contigs against the Kraken2 database and generates downstream HTML and Excel summaries.</p>
+                </span>
+              </button>
+
+              <button class="workflow-hotspot" type="button" data-step-target="step-mapping" style="left: 0.55%; top: 41.5%; width: 34.6%; height: 28.2%;" aria-label="Step 4 virus genome mapping">
+                <span class="workflow-tooltip">
+                  <h4>Virus mapping</h4>
+                  <p>Maps reads to the virus genome collection and keeps the resulting coverage profiles for downstream review.</p>
+                </span>
+              </button>
+
+              <button class="workflow-hotspot" type="button" data-step-target="step-mapping" style="left: 35.5%; top: 41.5%; width: 27.6%; height: 28.2%;" aria-label="Step 5 parasite genome mapping">
+                <span class="workflow-tooltip">
+                  <h4>Parasite mapping</h4>
+                  <p>Maps reads to the parasite genome set and reports alignment coverage for candidate parasite hits.</p>
+                </span>
+              </button>
+
+              <button class="workflow-hotspot" type="button" data-step-target="step-mapping" style="left: 63.5%; top: 41.5%; width: 17.5%; height: 50.5%;" aria-label="Step 6 bacterial genome mapping">
+                <span class="workflow-tooltip right">
+                  <h4>Bacterial mapping</h4>
+                  <p>Maps reads against bacterial reference genomes and generates the coverage-based mapping results used in the final summary.</p>
+                </span>
+              </button>
+
+              <button class="workflow-hotspot" type="button" data-step-target="step-blastn" style="left: 81.3%; top: 41.5%; width: 17.6%; height: 50.5%;" aria-label="Step 7 VFDB blastn analysis">
+                <span class="workflow-tooltip right">
+                  <h4>VFDB blastn</h4>
+                  <p>Searches reads or contigs against the virulence factor database to highlight possible virulence-associated hits.</p>
+                </span>
+              </button>
+            </div>
+            <p class="hint">The two cells are independent. You can run Dorado first and then pick one demultiplexed FASTQ for the detect pipeline, or run the detect pipeline directly with an existing FASTQ / FASTA file.</p>
+          </div>
+        </section>
+
+        <section class="steps-grid">
+          <article id="step-dorado-basecaller" class="step-card">
+            <span class="step-num">0</span>
+            <h3>Dorado Basecaller</h3>
+            <p><strong>Purpose:</strong> Convert raw Nanopore POD5 signal files into sequence reads before barcode separation.</p>
+            <p><strong>Current settings:</strong> The web UI lets users choose <code>fast</code>, <code>hac</code>, or <code>sup</code> model mode and <code>auto</code>, <code>cpu</code>, or <code>cuda:all</code> device. The command uses <code>--no-trim</code> so barcode information is preserved for demux, and <code>--emit-fastq</code> so the basecaller output is FASTQ instead of BAM.</p>
+            <p><strong>Input:</strong> A single <code>.pod5</code> file or a folder containing POD5 files.</p>
+            <div class="step-meta">Output folder: <code>&lt;outdir&gt;/&lt;sample_id&gt;/00_dorado/</code><br>Key output: <code>&lt;sample_id&gt;.basecalled.fastq</code></div>
+          </article>
+
+          <article id="step-dorado-demux" class="step-card">
+            <span class="step-num">0b</span>
+            <h3>Dorado Demux</h3>
+            <p><strong>Purpose:</strong> Split the basecalled reads into barcode-specific FASTQ files so a single sample can be selected for the detect pipeline.</p>
+            <p><strong>Current settings:</strong> Users provide the Dorado kit name, such as <code>SQK-RBK114-24</code>. Demux is run with <code>--emit-fastq</code>, so the demultiplexed outputs are FASTQ files.</p>
+            <p><strong>Next step:</strong> Choose the appropriate demux FASTQ file in Cell 2 as the detect pipeline input.</p>
+            <div class="step-meta">Output folder: <code>&lt;outdir&gt;/&lt;sample_id&gt;/00_dorado/demux/</code><br>Key output: per-barcode FASTQ files</div>
+          </article>
+
+          <article id="step-seqkit" class="step-card">
+            <span class="step-num">1</span>
+            <h3>SeqKit Length Filter</h3>
+            <p><strong>Purpose:</strong> Remove very short reads before downstream host removal, assembly, classification, and mapping.</p>
+            <p><strong>Current settings:</strong> The pipeline uses <code>seqkit seq -m &lt;min_len&gt;</code>. The default minimum read length is <code>200</code> bp, and users can change it in Cell 2.</p>
+            <p><strong>Input:</strong> A demux FASTQ/FASTA file from Cell 1, or an existing FASTQ/FASTA file selected directly by the user.</p>
+            <div class="step-meta">Directory: <code>01_len_filter</code><br>Key output: <code>&lt;sample&gt;.len&lt;min_len&gt;.fastq</code></div>
+          </article>
+
+          <article id="step-rm-human" class="step-card">
+            <span class="step-num">2</span>
+            <h3>Remove Human Reads</h3>
+            <p><strong>Purpose:</strong> Remove host-derived reads before pathogen-focused analyses.</p>
+            <p><strong>Reference preparation:</strong> Download a human genome reference such as GRCh38 from <a href="https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001405.40/" target="_blank" rel="noreferrer">NCBI Datasets GRCh38.p14</a>, then build or provide the minimap2-compatible reference path used in the Cell 2 <code>Human minimap2 index</code> field.</p>
+            <p><strong>Current method:</strong> Reads are mapped to the human reference with <code>minimap2 -ax map-ont</code>, sorted with <code>samtools sort</code>, and unmapped reads are extracted with <code>samtools fastq -f 4</code>. The remaining reads are also converted to FASTA with <code>seqkit fq2fa</code>.</p>
+            <p><strong>Cleanup:</strong> Human mapping BAM and BAI intermediates are removed after unmapped reads are generated.</p>
+            <div class="step-meta">Directory: <code>02_rm_human</code><br>Key output: <code>rmhum.fastq</code>, <code>rmhum.fasta</code></div>
+          </article>
+
+          <article id="step-flye" class="step-card">
+            <span class="step-num">3</span>
+            <h3>Flye De Novo Assembly</h3>
+            <p><strong>Purpose:</strong> Assemble host-removed Nanopore reads into longer contigs for contig-based classification and virulence searching.</p>
+            <p><strong>Current settings:</strong> The pipeline runs Flye with <code>--nano-hq</code> and <code>--meta</code>. The <code>--meta</code> mode is intended for metagenomic or mixed-community samples.</p>
+            <p><strong>Fallback behavior:</strong> If Flye does not produce a usable <code>assembly.fasta</code>, the pipeline continues with reads-based analyses and skips contig-based Kraken/Recentrifuge and VFDB blastn.</p>
+            <div class="step-meta">Directory: <code>03_denovo_flye</code><br>Key output: <code>assembly.fasta</code> when available</div>
+          </article>
+
+          <article id="step-kraken" class="step-card">
+            <span class="step-num">4</span>
+            <h3>Kraken2 + Recentrifuge</h3>
+            <p><strong>Purpose:</strong> Identify likely taxa present in the sample from host-removed reads and, when available, assembled contigs.</p>
+            <p><strong>Database preparation:</strong> Kraken2/Bracken prebuilt indexes can be downloaded from the <a href="https://benlangmead.github.io/aws-indexes/k2" target="_blank" rel="noreferrer">Ben Langmead Lab Kraken2 index page</a>. The page includes Standard, PlusPF, PlusPFP, viral, and capped-size database options. Select the extracted database folder in the Cell 2 <code>Kraken2 DB</code> field.</p>
+            <p><strong>Current method:</strong> The pipeline uses <code>kraken2</code> or <code>k2 classify</code> when available, then runs Recentrifuge in the dedicated conda environment. The report script generates HTML and Excel summaries from the Kraken output.</p>
+            <div class="step-meta">Directory: <code>04_kraken_rcf</code><br>Key outputs: Kraken output, Recentrifuge HTML, Kraken HTML/XLSX reports</div>
+          </article>
+
+          <article id="step-mapping" class="step-card">
+            <span class="step-num">5</span>
+            <h3>Multi-Genome Mapping</h3>
+            <p><strong>Purpose:</strong> Confirm candidate organisms by mapping reads to selected reference genomes and summarizing coverage.</p>
+            <p><strong>Reference preparation:</strong> Download the target genomes you want to check and place them in the project folders <code>Bacteria</code>, <code>Virus</code>, and <code>Parasite</code>. Keep each genome as a FASTA file with a clear organism name so the final mapping summary is easier to interpret.</p>
+            <p><strong>Current method:</strong> The pipeline runs <code>mapping_multi_genomes.py</code> separately for Bacteria, Virus, and Parasite. Coverage files and detailed coverage files are collected, flattened into <code>final_results</code>, and summarized in <code>mapping_summary.csv</code>.</p>
+            <p><strong>Cleanup:</strong> Mapping BAM and BAI intermediates are removed after the final HTML summary is generated.</p>
+            <div class="step-meta">Directory: <code>05_mapping_multi_genomes</code><br>Reference folders: <code>Bacteria</code>, <code>Virus</code>, <code>Parasite</code></div>
+          </article>
+
+          <article id="step-blastn" class="step-card">
+            <span class="step-num">6</span>
+            <h3>VFDB Blastn</h3>
+            <p><strong>Purpose:</strong> Search for virulence-associated genes in host-removed reads and, when available, de novo contigs.</p>
+            <p><strong>Database preparation:</strong> Download the latest VFDB nucleotide FASTA from the <a href="https://www.mgc.ac.cn/VFs/download.htm" target="_blank" rel="noreferrer">VFDB download page</a>. To update the pipeline database, replace the FASTA file in the project <code>VFDB</code> folder with the updated VFDB sequence file expected by the pipeline.</p>
+            <p><strong>Current method:</strong> The pipeline runs <code>blastn</code> through <code>run_blastn_with_virulent_database.sh</code>. For host-removed reads, reads are queried against the VFDB database and the coverage filter uses subject coverage (<code>scovs</code>). For de novo contigs, the pipeline first runs <code>makeblastdb</code> on <code>assembly.fasta</code>, then queries VFDB genes against the contig database and the coverage filter uses VFDB gene query coverage (<code>qcovs</code>). Defaults are <code>95</code>% identity and <code>0</code>% coverage.</p>
+            <div class="step-meta">Directory: <code>06_blastn_vfdb</code><br>Database folder: <code>VFDB</code></div>
+          </article>
+
+          <article id="step-final-report" class="step-card">
+            <span class="step-num">F</span>
+            <h3>Final Summary Report</h3>
+            <p><strong>Purpose:</strong> Collect the useful outputs into one final folder and generate an HTML report for review.</p>
+            <p><strong>Current method:</strong> Kraken/Recentrifuge reports, mapping coverage outputs, mapping summary CSV, and VFDB blastn TSV files are copied or summarized into <code>final_results</code>. The summary HTML includes available sample information and links the major results in one place.</p>
+            <p><strong>Cleanup:</strong> Mapping intermediates are cleaned after summary generation so the report remains available without keeping large BAM files.</p>
+            <div class="step-meta">Directory: <code>final_results</code><br>Key output: <code>&lt;sample_id&gt;.summary_report.html</code></div>
+          </article>
+        </section>
+      </div>
+    </section>
   </main>
 
   <script>
-    const form = document.getElementById("jobForm");
-    const submitBtn = document.getElementById("submitBtn");
+    const tabButtons = Array.from(document.querySelectorAll(".tab-button"));
+    const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
+    const workflowHotspots = Array.from(document.querySelectorAll(".workflow-hotspot"));
+    const stepCards = Array.from(document.querySelectorAll(".step-card"));
+    const startDoradoBtn = document.getElementById("startDoradoBtn");
+    const startDetectBtn = document.getElementById("startDetectBtn");
     const cancelBtn = document.getElementById("cancelBtn");
     const errorBox = document.getElementById("error");
     const logBox = document.getElementById("logBox");
@@ -418,8 +930,63 @@
     const jobMeta = document.getElementById("jobMeta");
     const health = document.getElementById("health");
 
+    const readsPathInput = document.getElementById("readsPathInput");
+    const detectReadsPathInput = document.getElementById("detectReadsPathInput");
+    const doradoOutdirInput = document.getElementById("doradoOutdirInput");
+    const detectOutdirInput = document.getElementById("detectOutdirInput");
+
+    const doradoRuntimeInput = document.getElementById("doradoRuntimeInput");
+    const doradoModelInput = document.getElementById("doradoModelInput");
+    const doradoDeviceInput = document.getElementById("doradoDeviceInput");
+    const doradoKitInput = document.getElementById("doradoKitInput");
+    const sampleIdInput = document.getElementById("sampleIdInput");
+    const detectRuntimeInput = document.getElementById("detectRuntimeInput");
+    const threadsInput = document.getElementById("threadsInput");
+    const minLenInput = document.getElementById("minLenInput");
+    const humanIndexInput = document.getElementById("humanIndexInput");
+    const krakenDbInput = document.getElementById("krakenDbInput");
+    const rcfTaxdbInput = document.getElementById("rcfTaxdbInput");
+    const rcfEnvInput = document.getElementById("rcfEnvInput");
+    const krakenScInput = document.getElementById("krakenScInput");
+    const blastIdentityInput = document.getElementById("blastIdentityInput");
+    const blastScovsMinInput = document.getElementById("blastScovsMinInput");
+    const skipLenFilterInput = document.getElementById("skipLenFilterInput");
+    const skipRmHumanInput = document.getElementById("skipRmHumanInput");
+    const skipFlyeInput = document.getElementById("skipFlyeInput");
+    const skipKrakenInput = document.getElementById("skipKrakenInput");
+    const skipMappingInput = document.getElementById("skipMappingInput");
+    const skipBlastInput = document.getElementById("skipBlastInput");
+
     let currentJobId = null;
     let pollTimer = null;
+
+    function showTab(targetId) {
+      for (const button of tabButtons) {
+        button.classList.toggle("active", button.dataset.tabTarget === targetId);
+      }
+      for (const panel of tabPanels) {
+        panel.classList.toggle("active", panel.id === targetId);
+      }
+    }
+
+    function jumpToSteps(stepIds) {
+      const targets = stepIds
+        .map((stepId) => document.getElementById(stepId))
+        .filter(Boolean);
+      if (!targets.length) return;
+      for (const card of stepCards) {
+        card.classList.remove("highlight");
+      }
+      targets[0].scrollIntoView({ behavior: "smooth", block: "start" });
+      for (const target of targets) {
+        target.classList.add("highlight");
+      }
+      window.setTimeout(() => {
+        for (const target of targets) {
+          target.classList.remove("highlight");
+        }
+      }, 2200);
+    }
 
     function humanSize(bytes) {
       const units = ["B", "KB", "MB", "GB"];
@@ -435,13 +1002,27 @@
     function setStatus(text) {
       statusPill.textContent = text;
       statusPill.className = `status ${text}`;
-      submitBtn.disabled = text === "running" || text === "queued";
+      const busy = text === "running" || text === "queued";
+      startDoradoBtn.disabled = busy;
+      startDetectBtn.disabled = busy;
       cancelBtn.disabled = !(currentJobId && text === "running");
     }
 
     function showError(message) {
       errorBox.hidden = !message;
       errorBox.textContent = message || "";
+    }
+
+    async function openPicker(endpoint, targetInput) {
+      showError("");
+      try {
+        const res = await fetch(endpoint, { method: "POST" });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload.error || "Failed to open picker");
+        targetInput.value = payload.path || "";
+      } catch (err) {
+        showError(err.message);
+      }
     }
 
     async function refreshJob() {
@@ -457,10 +1038,14 @@
 
     function renderJob(job) {
       setStatus(job.status);
+      const outputLine = job.job_type === "dorado"
+        ? `Dorado output: ${job.demux_dir || job.preprocess_dir}`
+        : `Pipeline output: ${job.final_dir}`;
       jobMeta.innerHTML = `
         <strong>${job.sample_id}</strong><br>
+        Job type: ${job.job_type}<br>
         Job ID: ${job.id}<br>
-        Output: ${job.final_dir}
+        ${outputLine}
       `;
       const webLog = job.logs?.web_runner || "";
       const pipelineLog = job.logs?.pipeline || "";
@@ -487,17 +1072,15 @@
       if (job.error) showError(job.error);
     }
 
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
+    async function submitJob(endpoint, formData, waitingText) {
       showError("");
       setStatus("queued");
-      logBox.textContent = "Uploading reads and starting pipeline...";
+      logBox.textContent = waitingText;
       filesBox.innerHTML = "";
-
       try {
-        const res = await fetch("/api/jobs", {
+        const res = await fetch(endpoint, {
           method: "POST",
-          body: new FormData(form)
+          body: formData
         });
         const payload = await res.json();
         if (!res.ok) throw new Error(payload.error || "Failed to start job");
@@ -509,6 +1092,61 @@
         setStatus("failed");
         showError(err.message);
       }
+    }
+
+    startDoradoBtn.addEventListener("click", async () => {
+      if (!readsPathInput.value.trim()) {
+        showError("Please select a POD5 file or POD5 folder.");
+        return;
+      }
+      if (!doradoKitInput.value.trim()) {
+        showError("Please enter a Dorado kit name.");
+        return;
+      }
+      const formData = new FormData();
+      formData.append("dorado_reads_path", readsPathInput.value.trim());
+      formData.append("dorado_runtime", doradoRuntimeInput.value);
+      formData.append("dorado_model", doradoModelInput.value);
+      formData.append("dorado_device", doradoDeviceInput.value);
+      formData.append("dorado_kit_name", doradoKitInput.value.trim());
+      formData.append("dorado_outdir", doradoOutdirInput.value.trim());
+      await submitJob("/api/jobs/dorado", formData, "Starting Dorado basecall + demux...");
+    });
+
+    startDetectBtn.addEventListener("click", async () => {
+      if (!detectReadsPathInput.value.trim()) {
+        showError("Please select one FASTQ or FASTA reads file.");
+        return;
+      }
+      if (!sampleIdInput.value.trim()) {
+        showError("Please enter a sample ID.");
+        return;
+      }
+      if (!humanIndexInput.value.trim()) {
+        showError("Please enter the human minimap2 index path.");
+        return;
+      }
+      const formData = new FormData();
+      formData.append("detect_reads_path", detectReadsPathInput.value.trim());
+      formData.append("sample_id", sampleIdInput.value.trim());
+      formData.append("detect_runtime", detectRuntimeInput.value);
+      formData.append("threads", threadsInput.value);
+      formData.append("min_len", minLenInput.value);
+      formData.append("human_index", humanIndexInput.value.trim());
+      formData.append("kraken_db", krakenDbInput.value.trim());
+      formData.append("rcf_taxdb", rcfTaxdbInput.value.trim());
+      formData.append("rcf_env", rcfEnvInput.value.trim());
+      formData.append("kraken_sc", krakenScInput.value);
+      formData.append("blast_identity", blastIdentityInput.value || "95");
+      formData.append("blast_scovs_min", blastScovsMinInput.value || "0");
+      formData.append("detect_outdir", detectOutdirInput.value.trim());
+      if (skipLenFilterInput.checked) formData.append("skip_len_filter", "1");
+      if (skipRmHumanInput.checked) formData.append("skip_rm_human", "1");
+      if (skipFlyeInput.checked) formData.append("skip_flye", "1");
+      if (skipKrakenInput.checked) formData.append("skip_kraken", "1");
+      if (skipMappingInput.checked) formData.append("skip_mapping", "1");
+      if (skipBlastInput.checked) formData.append("skip_blast", "1");
+      await submitJob("/api/jobs/detect", formData, "Starting detect pipeline...");
     });
 
     cancelBtn.addEventListener("click", async () => {
@@ -517,10 +1155,26 @@
       await refreshJob();
     });
 
+    document.getElementById("pickPod5FileBtn").addEventListener("click", () => openPicker("/api/pick/pod5-file", readsPathInput));
+    document.getElementById("pickPod5DirBtn").addEventListener("click", () => openPicker("/api/pick/pod5-dir", readsPathInput));
+    document.getElementById("pickDoradoOutdirBtn").addEventListener("click", () => openPicker("/api/pick/output-dir", doradoOutdirInput));
+    document.getElementById("pickDetectReadsBtn").addEventListener("click", () => openPicker("/api/pick/detect-reads-file", detectReadsPathInput));
+    document.getElementById("pickDetectOutdirBtn").addEventListener("click", () => openPicker("/api/pick/output-dir", detectOutdirInput));
+    for (const button of tabButtons) {
+      button.addEventListener("click", () => showTab(button.dataset.tabTarget));
+    }
+    for (const hotspot of workflowHotspots) {
+      hotspot.addEventListener("click", () => {
+        const targetList = hotspot.dataset.stepTargets || hotspot.dataset.stepTarget || "";
+        jumpToSteps(targetList.split(/\s+/).filter(Boolean));
+      });
+    }
+
     fetch("/api/health")
       .then((res) => res.json())
       .then((data) => {
-        health.textContent = data.wsl_available ? "server OK, WSL detected" : "server OK";
+        const pickerText = data.native_picker_available ? "picker ready" : "picker unavailable";
+        health.textContent = data.wsl_available ? `server OK, WSL detected, ${pickerText}` : `server OK, ${pickerText}`;
       })
       .catch(() => {
         health.textContent = "server not reachable";

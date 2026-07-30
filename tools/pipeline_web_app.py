@@ -27,6 +27,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PureWindowsPath
 from urllib.parse import quote, unquote, urlparse
 
+try:
+    import tkinter as tk
+    from tkinter import filedialog
+except Exception:
+    tk = None
+    filedialog = None
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = PROJECT_ROOT / "tools"
@@ -49,12 +56,15 @@ DEFAULT_WSL_DISTRO = os.environ.get("PATHOGEN_WEB_WSL_DISTRO", "")
 @dataclass
 class Job:
     id: str
+    job_type: str
     sample_id: str
     created_at: float
     job_dir: Path
     outdir: Path
-    command: list[str]
+    reads_path: Path
+    fields: dict[str, str]
     runtime: str
+    command: list[str] = field(default_factory=list)
     process: subprocess.Popen | None = None
     status: str = "queued"
     returncode: int | None = None
@@ -74,8 +84,16 @@ class Job:
         return self.sample_dir / "final_results"
 
     @property
+    def preprocess_dir(self) -> Path:
+        return self.sample_dir / "00_dorado"
+
+    @property
     def pipeline_log_path(self) -> Path:
         return self.sample_dir / "logs" / f"{self.sample_id}.pipeline.log"
+
+    @property
+    def demux_dir(self) -> Path:
+        return self.preprocess_dir / "demux"
 
 
 JOBS: dict[str, Job] = {}
@@ -130,6 +148,82 @@ def clean_user_path(value: str) -> str:
     return value
 
 
+def normalize_dorado_model(value: str) -> str:
+    model = clean_user_path(value).lower()
+    allowed = {"fast", "hac", "sup"}
+    if model not in allowed:
+        raise ValueError("dorado_model must be one of: fast, hac, sup")
+    return model
+
+
+def normalize_dorado_device(value: str) -> str:
+    device = clean_user_path(value).lower()
+    allowed = {"auto", "cpu", "cuda:all"}
+    if device not in allowed:
+        raise ValueError("dorado_device must be one of: auto, cpu, cuda:all")
+    return device
+
+
+def is_detect_reads_input(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    name = path.name.lower()
+    return any(
+        name.endswith(suffix)
+        for suffix in (".fastq", ".fq", ".fastq.gz", ".fq.gz", ".fa", ".fasta", ".fa.gz", ".fasta.gz")
+    )
+
+
+def is_pod5_input(path: Path) -> bool:
+    if path.is_file():
+        return path.suffix.lower() == ".pod5"
+    if path.is_dir():
+        return any(p.suffix.lower() == ".pod5" for p in path.glob("*.pod5"))
+    return False
+
+
+def strip_all_suffixes(name: str) -> str:
+    p = Path(name)
+    while p.suffix:
+        p = Path(p.stem)
+    return p.name
+
+
+def find_demux_fastq(demux_dir: Path, sample_key: str) -> Path:
+    candidates: list[Path] = []
+    for pattern in ("*.fastq", "*.fq", "*.fastq.gz", "*.fq.gz"):
+        candidates.extend(demux_dir.rglob(pattern))
+    candidates = [p for p in candidates if p.is_file()]
+    if not candidates:
+        raise FileNotFoundError(f"No demultiplexed FASTQ files found in: {demux_dir}")
+
+    norm_key = sample_key.strip().lower()
+    if not norm_key:
+        if len(candidates) == 1:
+            return candidates[0]
+        raise FileNotFoundError(f"Demux sample key is empty and multiple FASTQ files were found in: {demux_dir}")
+
+    exact: list[Path] = []
+    partial: list[Path] = []
+    for fp in candidates:
+        base = strip_all_suffixes(fp.name).lower()
+        parent = fp.parent.name.lower()
+        rel = fp.relative_to(demux_dir).as_posix().lower()
+        if base == norm_key or parent == norm_key:
+            exact.append(fp)
+        elif norm_key in base or norm_key in parent or norm_key in rel:
+            partial.append(fp)
+
+    matches = exact if exact else partial
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        listed = ", ".join(sorted(fp.relative_to(demux_dir).as_posix() for fp in candidates[:20]))
+        raise FileNotFoundError(f"No demultiplexed FASTQ matched sample key '{sample_key}' in {demux_dir}. Found: {listed}")
+    listed = ", ".join(sorted(fp.relative_to(demux_dir).as_posix() for fp in matches[:20]))
+    raise FileNotFoundError(f"Multiple demultiplexed FASTQ files matched sample key '{sample_key}' in {demux_dir}: {listed}")
+
+
 def runtime_path(value: Path | str, runtime: str) -> str:
     text = str(value)
     if runtime == "wsl":
@@ -177,6 +271,52 @@ def resolve_output_dir(value: str, runtime: str) -> Path:
     return Path(value).expanduser().resolve()
 
 
+def resolve_local_input_path(value: str) -> Path:
+    value = clean_user_path(value)
+    if not value:
+        raise ValueError("reads_path is empty")
+    if looks_like_windows_path(value):
+        return Path(value).expanduser().resolve()
+    if value.startswith("/mnt/") and os.name == "nt":
+        return Path(wsl_path_to_windows(value)).expanduser().resolve()
+    return Path(value).expanduser().resolve()
+
+
+def pick_local_path(kind: str) -> str:
+    if tk is None or filedialog is None:
+        raise RuntimeError("Native file picker is not available in this Python environment")
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        if kind == "pod5_file":
+            selected = filedialog.askopenfilename(
+                title="Select POD5 file",
+                filetypes=[("POD5 files", "*.pod5"), ("All files", "*.*")],
+            )
+        elif kind == "detect_reads_file":
+            selected = filedialog.askopenfilename(
+                title="Select detect pipeline reads",
+                filetypes=[
+                    ("Reads files", "*.fastq *.fq *.fastq.gz *.fq.gz *.fa *.fasta *.fa.gz *.fasta.gz"),
+                    ("All files", "*.*"),
+                ],
+            )
+        elif kind == "pod5_dir":
+            selected = filedialog.askdirectory(title="Select POD5 folder")
+        elif kind == "output_dir":
+            selected = filedialog.askdirectory(title="Select output folder")
+        else:
+            raise ValueError(f"Unsupported picker kind: {kind}")
+    finally:
+        root.destroy()
+
+    if not selected:
+        raise ValueError("No path selected")
+    return str(Path(selected).resolve())
+
+
 def parse_bool(value: str | None) -> bool:
     return str(value or "").lower() in {"1", "true", "yes", "on"}
 
@@ -195,7 +335,8 @@ def build_pipeline_args(fields: dict[str, str], reads_path: Path, outdir: Path, 
     threads = get_field(fields, "threads", "8")
     min_len = get_field(fields, "min_len", "200")
     kraken_sc = get_field(fields, "kraken_sc", "0.2")
-
+    blast_identity = get_field(fields, "blast_identity", "95")
+    blast_scovs_min = get_field(fields, "blast_scovs_min", "0")
     args = [
         runtime_path(PIPELINE_SCRIPT, runtime),
         "-i", runtime_path(reads_path, runtime),
@@ -215,6 +356,8 @@ def build_pipeline_args(fields: dict[str, str], reads_path: Path, outdir: Path, 
         "--vg_parasite", runtime_path(PROJECT_ROOT / "Parasite", runtime),
         "--blast_script", runtime_path(BLAST_SCRIPT, runtime),
         "--vfdb", runtime_path(PROJECT_ROOT / "VFDB" / "VFDB_setA_nt_rename.fas", runtime),
+        "--blast_identity", blast_identity,
+        "--blast_scovs_min", blast_scovs_min,
     ]
 
     for flag in [
@@ -231,6 +374,23 @@ def build_pipeline_args(fields: dict[str, str], reads_path: Path, outdir: Path, 
     return args
 
 
+def make_job(job_type: str, sample_id: str, runtime: str, outdir: Path, reads_path: Path, fields: dict[str, str]) -> Job:
+    sample_id = sanitize_id(sample_id)
+    job_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{sample_id}-{uuid.uuid4().hex[:8]}"
+    job_dir = JOBS_DIR / job_id
+    return Job(
+        id=job_id,
+        job_type=job_type,
+        sample_id=sample_id,
+        created_at=time.time(),
+        job_dir=job_dir,
+        outdir=outdir,
+        reads_path=reads_path,
+        fields=fields,
+        runtime=runtime,
+    )
+
+
 def build_command(pipeline_args: list[str], runtime: str) -> list[str]:
     if runtime == "wsl":
         shell_cmd = shlex.join(["python3", *pipeline_args])
@@ -242,9 +402,87 @@ def build_command(pipeline_args: list[str], runtime: str) -> list[str]:
     return [sys.executable, *pipeline_args]
 
 
+def preprocess_reads_for_job(job: Job, log) -> Path:
+    reads_path = job.reads_path
+    if not is_pod5_input(reads_path):
+        return reads_path
+
+    dorado_model = normalize_dorado_model(get_field(job.fields, "dorado_model"))
+    dorado_device = normalize_dorado_device(get_field(job.fields, "dorado_device", "auto"))
+    dorado_kit_name = get_field(job.fields, "dorado_kit_name")
+    demux_name = get_field(job.fields, "dorado_demux_name") or job.sample_id
+    if not dorado_model:
+        raise ValueError("dorado_model is required when input reads are POD5")
+    if not dorado_kit_name:
+        raise ValueError("dorado_kit_name is required when input reads are POD5")
+
+    work_dir = job.preprocess_dir
+    work_dir.mkdir(parents=True, exist_ok=True)
+    basecalled_fastq = work_dir / f"{job.sample_id}.basecalled.fastq"
+    demux_dir = work_dir / "demux"
+    demux_dir.mkdir(parents=True, exist_ok=True)
+
+    log.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] STEP 0 START: Dorado basecaller + demux\n")
+    log.flush()
+
+    if job.runtime == "wsl":
+        pod5_arg = runtime_path(reads_path, job.runtime)
+        fastq_arg = runtime_path(basecalled_fastq, job.runtime)
+        demux_arg = runtime_path(demux_dir, job.runtime)
+        basecaller_cmd = ["wsl"]
+        demux_cmd = ["wsl"]
+        if DEFAULT_WSL_DISTRO:
+            basecaller_cmd.extend(["-d", DEFAULT_WSL_DISTRO])
+            demux_cmd.extend(["-d", DEFAULT_WSL_DISTRO])
+        basecaller_cmd.extend(["bash", "-lc", shlex.join(["dorado", "basecaller", dorado_model, pod5_arg, "--device", dorado_device, "--no-trim", "--emit-fastq"]) + f" > {shlex.quote(fastq_arg)}"])
+        demux_cmd.extend(["bash", "-lc", shlex.join(["dorado", "demux", "--kit-name", dorado_kit_name, "--emit-fastq", "--output-dir", demux_arg, fastq_arg])])
+        log.write(f"CMD:\n{shlex.join(basecaller_cmd)}\n")
+        log.flush()
+        rc = subprocess.run(basecaller_cmd, cwd=str(PROJECT_ROOT), stdout=log, stderr=subprocess.STDOUT, text=True).returncode
+        if rc != 0:
+            raise RuntimeError(f"Dorado preprocessing failed (exit={rc}): {shlex.join(basecaller_cmd)}")
+    else:
+        if not shutil.which("dorado"):
+            raise FileNotFoundError("dorado was not found in PATH")
+        basecaller_cmd = ["dorado", "basecaller", dorado_model, str(reads_path), "--device", dorado_device, "--no-trim", "--emit-fastq"]
+        demux_cmd = ["dorado", "demux", "--kit-name", dorado_kit_name, "--emit-fastq", "--output-dir", str(demux_dir), str(basecalled_fastq)]
+        log.write(f"CMD:\n{shlex.join(basecaller_cmd)} > {str(basecalled_fastq)}\n")
+        log.flush()
+        with basecalled_fastq.open("wb") as fastq_fh:
+            rc = subprocess.run(basecaller_cmd, cwd=str(PROJECT_ROOT), stdout=fastq_fh, stderr=log, text=False).returncode
+        if rc != 0:
+            raise RuntimeError(f"Dorado preprocessing failed (exit={rc}): {shlex.join(basecaller_cmd)}")
+
+    log.write(f"CMD:\n{shlex.join(demux_cmd)}\n")
+    log.flush()
+    rc = subprocess.run(demux_cmd, cwd=str(PROJECT_ROOT), stdout=log, stderr=subprocess.STDOUT, text=True).returncode
+    if rc != 0:
+        raise RuntimeError(f"Dorado preprocessing failed (exit={rc}): {shlex.join(demux_cmd)}")
+
+    reads_fastq = find_demux_fastq(demux_dir, demux_name)
+    log.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] STEP 0 DONE: selected demux FASTQ = {reads_fastq}\n")
+    log.flush()
+    return reads_fastq
+
+
+def validate_pod5_input(job: Job) -> None:
+    if not job.reads_path.exists():
+        raise ValueError(f"POD5 input not found: {job.reads_path}")
+    if not is_pod5_input(job.reads_path):
+        raise ValueError("This interface requires a POD5 file or a folder containing .pod5 files")
+
+
+def validate_detect_reads_input(job: Job) -> None:
+    if not job.reads_path.exists():
+        raise ValueError(f"Detect pipeline reads not found: {job.reads_path}")
+    if not is_detect_reads_input(job.reads_path):
+        raise ValueError("Detect pipeline requires a FASTQ/FASTA reads file")
+
+
 def write_job_state(job: Job) -> None:
     payload = {
         "id": job.id,
+        "job_type": job.job_type,
         "sample_id": job.sample_id,
         "created_at": job.created_at,
         "status": job.status,
@@ -266,19 +504,34 @@ def start_job(job: Job) -> None:
 
         with job.log_path.open("a", encoding="utf-8", errors="replace") as log:
             log.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Starting job {job.id}\n")
+            log.write(f"Job type: {job.job_type}\n")
             log.write(f"Runtime: {job.runtime}\n")
-            log.write("Command:\n")
-            log.write(shlex.join(job.command) + "\n\n")
             log.flush()
             try:
-                job.process = subprocess.Popen(
-                    job.command,
-                    cwd=str(PROJECT_ROOT),
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                )
-                rc = job.process.wait()
+                if job.job_type == "dorado":
+                    validate_pod5_input(job)
+                    reads_path = preprocess_reads_for_job(job, log)
+                    log.write(f"Selected demux FASTQ: {reads_path}\n")
+                    log.flush()
+                    rc = 0
+                elif job.job_type == "detect":
+                    validate_detect_reads_input(job)
+                    pipeline_args = build_pipeline_args(job.fields, job.reads_path, job.outdir, job.runtime)
+                    job.command = build_command(pipeline_args, job.runtime)
+                    write_job_state(job)
+                    log.write("Command:\n")
+                    log.write(shlex.join(job.command) + "\n\n")
+                    log.flush()
+                    job.process = subprocess.Popen(
+                        job.command,
+                        cwd=str(PROJECT_ROOT),
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                    )
+                    rc = job.process.wait()
+                else:
+                    raise ValueError(f"Unsupported job type: {job.job_type}")
                 with job.lock:
                     job.returncode = rc
                     job.status = "finished" if rc == 0 else "failed"
@@ -339,15 +592,25 @@ def tail_file(path: Path, max_bytes: int = 120_000) -> str:
 
 
 def list_result_files(job: Job) -> list[dict[str, str | int]]:
-    if not job.final_dir.exists():
+    base_dir = job.final_dir
+    if job.job_type == "dorado":
+        if job.demux_dir.exists():
+            base_dir = job.demux_dir
+        elif job.preprocess_dir.exists():
+            base_dir = job.preprocess_dir
+        else:
+            return []
+    elif not base_dir.exists():
         return []
+
     out = []
-    for fp in sorted(job.final_dir.iterdir()):
+    for fp in sorted(base_dir.rglob("*")):
         if fp.is_file():
+            rel = fp.relative_to(base_dir).as_posix()
             out.append({
-                "name": fp.name,
+                "name": rel,
                 "size": fp.stat().st_size,
-                "url": f"/api/jobs/{quote(job.id)}/files/{quote(fp.name)}",
+                "url": f"/api/jobs/{quote(job.id)}/files/{quote(rel, safe='')}",
             })
     return out
 
@@ -363,6 +626,7 @@ def job_payload(job: Job) -> dict:
     summary_files = [f for f in list_result_files(job) if str(f["name"]).endswith(".summary_report.html")]
     return {
         "id": job.id,
+        "job_type": job.job_type,
         "sample_id": job.sample_id,
         "status": job.status,
         "returncode": job.returncode,
@@ -371,6 +635,8 @@ def job_payload(job: Job) -> dict:
         "outdir": str(job.outdir),
         "sample_dir": str(job.sample_dir),
         "final_dir": str(job.final_dir),
+        "preprocess_dir": str(job.preprocess_dir),
+        "demux_dir": str(job.demux_dir),
         "error": job.error,
         "logs": {
             "web_runner": tail_file(job.log_path),
@@ -417,12 +683,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_file(WEB_DIR / "index.html")
             return
 
+        match = re.fullmatch(r"/web-assets/(.+)", path)
+        if match:
+            filename = Path(unquote(match.group(1))).name
+            target = (WEB_DIR / filename).resolve()
+            if not str(target).startswith(str(WEB_DIR.resolve())):
+                self.send_error(HTTPStatus.BAD_REQUEST)
+                return
+            self.send_file(target, filename)
+            return
+
         if path == "/api/health":
             self.send_json({
                 "ok": True,
                 "project_root": str(PROJECT_ROOT),
                 "runtime_default": DEFAULT_RUNTIME,
                 "wsl_available": bool(shutil.which("wsl")),
+                "native_picker_available": tk is not None and filedialog is not None,
+                "detect_picker_available": tk is not None and filedialog is not None,
             })
             return
 
@@ -442,14 +720,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(job_payload(job))
             return
 
-        match = re.fullmatch(r"/api/jobs/([^/]+)/files/([^/]+)", path)
+        match = re.fullmatch(r"/api/jobs/([^/]+)/files/(.+)", path)
         if match:
             job = JOBS.get(unquote(match.group(1)))
             if not job:
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
-            filename = Path(unquote(match.group(2))).name
-            self.send_file(job.final_dir / filename, filename)
+            relpath = unquote(match.group(2))
+            base_dir = job.demux_dir if job.job_type == "dorado" and job.demux_dir.exists() else (
+                job.preprocess_dir if job.job_type == "dorado" else job.final_dir
+            )
+            target = (base_dir / relpath).resolve()
+            if not str(target).startswith(str(base_dir.resolve())):
+                self.send_error(HTTPStatus.BAD_REQUEST)
+                return
+            self.send_file(target, Path(relpath).name)
             return
 
         self.send_error(HTTPStatus.NOT_FOUND)
@@ -457,44 +742,40 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
 
-        if parsed.path == "/api/jobs":
+        if parsed.path in {"/api/pick/pod5-file", "/api/pick/pod5-dir", "/api/pick/output-dir"}:
+            try:
+                kind_map = {
+                    "/api/pick/pod5-file": "pod5_file",
+                    "/api/pick/pod5-dir": "pod5_dir",
+                    "/api/pick/output-dir": "output_dir",
+                }
+                selected = pick_local_path(kind_map[parsed.path])
+                self.send_json({"path": selected})
+            except Exception as exc:
+                self.send_json({"error": str(exc)}, status=400)
+            return
+
+        if parsed.path == "/api/pick/detect-reads-file":
+            try:
+                selected = pick_local_path("detect_reads_file")
+                self.send_json({"path": selected})
+            except Exception as exc:
+                self.send_json({"error": str(exc)}, status=400)
+            return
+
+        if parsed.path == "/api/jobs/dorado":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 if length <= 0:
                     raise ValueError("Empty request")
-                fields, files = parse_multipart(self.rfile.read(length), self.headers.get("Content-Type", ""))
-                if "reads" not in files:
-                    raise ValueError("Please choose a FASTQ/FASTA reads file")
+                fields, _files = parse_multipart(self.rfile.read(length), self.headers.get("Content-Type", ""))
 
-                runtime = choose_runtime(get_field(fields, "runtime", DEFAULT_RUNTIME))
-                sample_id = sanitize_id(get_field(fields, "sample_id"))
-                if not sample_id:
-                    raise ValueError("sample_id is required")
-
-                job_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{sample_id}-{uuid.uuid4().hex[:8]}"
-                job_dir = JOBS_DIR / job_id
-                upload_dir = job_dir / "uploads"
-                upload_dir.mkdir(parents=True, exist_ok=True)
-                filename, data = files["reads"]
-                reads_path = upload_dir / Path(filename).name
-                reads_path.write_bytes(data)
-
-                outdir_text = get_field(fields, "outdir")
-                outdir = resolve_output_dir(outdir_text, runtime)
+                runtime = choose_runtime(get_field(fields, "dorado_runtime", DEFAULT_RUNTIME))
+                reads_path = resolve_local_input_path(get_field(fields, "dorado_reads_path"))
+                outdir = resolve_output_dir(get_field(fields, "dorado_outdir"), runtime)
                 outdir.mkdir(parents=True, exist_ok=True)
-
-                pipeline_args = build_pipeline_args(fields, reads_path, outdir, runtime)
-                command = build_command(pipeline_args, runtime)
-
-                job = Job(
-                    id=job_id,
-                    sample_id=sample_id,
-                    created_at=time.time(),
-                    job_dir=job_dir,
-                    outdir=outdir,
-                    command=command,
-                    runtime=runtime,
-                )
+                sample_id = get_field(fields, "dorado_demux_name") or strip_all_suffixes(reads_path.name)
+                job = make_job("dorado", sample_id, runtime, outdir, reads_path, fields)
                 with JOBS_LOCK:
                     JOBS[job.id] = job
                 write_job_state(job)
@@ -502,6 +783,34 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(job_payload(job), status=201)
             except Exception as exc:
                 self.send_json({"error": str(exc)}, status=400)
+            return
+
+        if parsed.path == "/api/jobs/detect":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0:
+                    raise ValueError("Empty request")
+                fields, _files = parse_multipart(self.rfile.read(length), self.headers.get("Content-Type", ""))
+
+                runtime = choose_runtime(get_field(fields, "detect_runtime", DEFAULT_RUNTIME))
+                sample_id = sanitize_id(get_field(fields, "sample_id"))
+                if not sample_id:
+                    raise ValueError("sample_id is required")
+                reads_path = resolve_local_input_path(get_field(fields, "detect_reads_path"))
+                outdir = resolve_output_dir(get_field(fields, "detect_outdir"), runtime)
+                outdir.mkdir(parents=True, exist_ok=True)
+                job = make_job("detect", sample_id, runtime, outdir, reads_path, fields)
+                with JOBS_LOCK:
+                    JOBS[job.id] = job
+                write_job_state(job)
+                start_job(job)
+                self.send_json(job_payload(job), status=201)
+            except Exception as exc:
+                self.send_json({"error": str(exc)}, status=400)
+            return
+
+        if parsed.path == "/api/jobs":
+            self.send_json({"error": "Use /api/jobs/dorado or /api/jobs/detect"}, status=400)
             return
 
         match = re.fullmatch(r"/api/jobs/([^/]+)/cancel", parsed.path)
