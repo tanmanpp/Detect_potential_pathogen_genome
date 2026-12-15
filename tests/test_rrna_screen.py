@@ -58,11 +58,15 @@ class RrnaScreenTests(unittest.TestCase):
         model = {"counts":{"marked_reads":2,"mapping_fragments":2},
                  "taxa":[{"marker":"16S","rank":"family","taxid":5,"taxon":"Family <x>","count":2}],
                  "mapping_targets":[{"category":"Bacteria","genome":"Organism_name","genus":3,"family":5,
-                                     "genus_name":"Organism","family_name":"Family <x>","status":"resolved"}]}
+                                     "genus_name":"Organism","family_name":"Family <x>","status":"resolved"},
+                                    {"category":"Bacteria","genome":"Unmatched_genome","genus":8,"family":9,
+                                     "genus_name":"Other","family_name":"Other family","status":"resolved"}]}
         rendered = report.render_rrna_section(model)
         self.assertIn("Family &lt;x&gt;",rendered)
         self.assertNotIn("Family <x>",rendered)
         self.assertIn("Organism_name",rendered)
+        self.assertNotIn("Unmatched_genome",rendered)
+        self.assertNotIn("後續 mapping 目標參考的分類群",rendered)
         self.assertIn("23S rRNA",rendered)
 
 

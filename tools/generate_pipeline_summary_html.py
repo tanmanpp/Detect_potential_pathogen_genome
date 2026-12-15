@@ -914,21 +914,16 @@ def render_rrna_section(summary):
     counts = summary["counts"]
     targets = summary["mapping_targets"]
     mapping_names = defaultdict(list)
-    target_rows = []
     for target in targets:
         for rank in ("genus", "family"):
             if target[rank]:
                 mapping_names[rank, target[rank]].append(target["genome"])
-        status = {"resolved": "已核對", "outside_marker_scope": "病毒，超出 16S／23S 的分類範圍",
-                  "taxonomy_unresolved": "參考名稱未能對到 taxonomy"}[target["status"]]
-        target_rows.append((target["category"], target["genome"], target["genus_name"] or "—",
-                            target["family_name"] or "—", status))
     out = ["<section id='rrna'><h1>16S／23S rRNA 分類</h1>",
            f"<p>標記原始 reads {counts.get('marked_reads', 0):,} 條；"
            f"保留合格側翼 {counts.get('saved_flanks', 0):,} 個；"
            f"送進 mapping 的片段 {counts.get('mapping_fragments', 0):,} 個。</p>",
-           "<p>分類以抽出的 rRNA 片段計數。目標參考欄表示同一 NCBI TaxID 階層內"
-           "有安排後續比對的基因體；參考面板的配置不代表該樣本已檢出目標。</p>"]
+           "<p>分類以抽出的 rRNA 片段計數。只有實際出現在表中的分類群會標示同屬或同科的 mapping 目標；"
+           "標示表示面板涵蓋該目標。</p>"]
     rank_labels = {"genus":"屬","family":"科","unresolved":"未定"}
     for marker in ("16S", "23S"):
         taxa = sorted((row for row in summary["taxa"] if row["marker"] == marker),
@@ -942,8 +937,6 @@ def render_rrna_section(summary):
             out.append(html_table(("位階","分類群","片段數","占同類標記","同分類群的 mapping 目標參考"), rows))
         else:
             out.append("<p class='muted'>沒有偵測到符合門檻的片段。</p>")
-    out.append("<h2>後續 mapping 目標參考的分類群</h2>")
-    out.append(html_table(("參考面板","目標基因體","屬","科","對照狀態"), target_rows))
     out.append("</section>")
     return "".join(out)
 

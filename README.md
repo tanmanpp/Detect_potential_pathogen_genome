@@ -58,8 +58,8 @@ inputs. Mapping receives `04b_rrna/mapping_reads.fastq.gz`.
   unresolved.
 - `04b_rrna/` contains the sequence, coordinate and classification outputs.
   `final_results/` carries the fragment taxonomy TSV and summary JSON. The
-  HTML report marks the genus or family of configured mapping targets and
-  lists the target genomes even when no marker hits that taxon. Mapping
+  HTML report shows configured mapping targets alongside observed marker taxa
+  only when the target shares that genus or family TaxID. Mapping
   overlap is counted by original read ID, with flank IDs consolidated.
 - For an explicit legacy mapping run, use `--skip_rrna`. When mapping is
   skipped, the stage does not run.
