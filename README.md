@@ -66,8 +66,9 @@ inputs. Mapping receives `04b_rrna/mapping_reads.fastq.gz`.
 
 ## 2. Start the browser GUI
 
-Windows users should open WSL first, then move to the project folder. For
-example, if the repository is stored on `D:`:
+On Windows, double-click `start_pipeline_web.bat`. It runs the WSL launcher
+and opens the browser when this checkout is ready. You can also start it
+manually from WSL, macOS, or Linux:
 
 ```bash
 cd /mnt/d/YiLun/Detect_potential_pathogen_genome_for_publish
@@ -126,8 +127,9 @@ web_runs/results/<sample_id>/final_results/
 
 ## 6. Windows notes
 
-This project does not use a Windows `.bat` launcher. The recommended Windows
-workflow is to run the server inside WSL:
+The Windows launcher requires WSL and Conda installed in the default Linux
+distribution. Keep the launcher window open while the pipeline runs.
+To troubleshoot startup, run the same server directly inside WSL:
 
 ```bash
 cd /mnt/d/YiLun/Detect_potential_pathogen_genome_for_publish

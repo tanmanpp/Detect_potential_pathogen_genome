@@ -25,7 +25,8 @@ RefSeq bundle and taxdump with the instructions in [README.md](README.md).
 The database settings accept a custom marker bundle and NCBI taxonomy path
 for the WSL or Linux runtime. The skip checkbox is for explicit legacy runs.
 
-On Windows, open WSL first and move to the project folder. For example:
+On Windows, double-click `start_pipeline_web.bat`. It opens the browser once
+the local server for this checkout is ready. To start from WSL manually:
 
 ```bash
 cd /mnt/d/YiLun/Detect_potential_pathogen_genome_for_publish
@@ -99,7 +100,7 @@ Users can also fill an output folder in the advanced settings.
 
 ## Windows troubleshooting
 
-There is no Windows `.bat` launcher. Open WSL manually and run:
+If the Windows launcher cannot start, open WSL manually and run:
 
 ```bash
 cd /mnt/d/YiLun/Detect_potential_pathogen_genome_for_publish
