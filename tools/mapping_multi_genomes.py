@@ -19,20 +19,9 @@ def find_genomes(genome_dir: str):
 def safe_name_from_fasta(path: Path) -> str:
     return path.stem
 
-def run(cmd: str):
-    ret = os.system(cmd)
-    if ret != 0:
-        raise RuntimeError(f"Command failed (exit={ret}): {cmd}")
-
-def run_and_capture(cmd: str) -> str:
-    result = subprocess.run(
-        cmd,
-        shell=True,
-        check=True,
-        text=True,
-        capture_output=True
-    )
-    return result.stdout.strip()
+def write_command(cmd, path):
+    with open(path, "wb") as output:
+        subprocess.run(cmd, check=True, stdout=output)
 
 def remove_if_exists(path: str):
     if os.path.exists(path):
@@ -92,19 +81,19 @@ def main():
         print(Back.GREEN + f"\n[Genome] {genome_name}  ({genome_path.name})" + Style.RESET_ALL)
 
         print(Back.GREEN + "Running minimap2..." + Style.RESET_ALL)
-        run(f"minimap2 -ax map-ont -t {threads} {genome_fa} {fastq_1} > {sam_path}")
+        write_command(["minimap2", "-ax", "map-ont", "-t", str(threads), genome_fa, fastq_1], sam_path)
 
         print(Back.GREEN + "Doing samtools sort..." + Style.RESET_ALL)
-        run(f"samtools sort -@ {threads} -o {bam_path} {sam_path}")
-        run(f"rm -f {sam_path}")
+        subprocess.run(["samtools", "sort", "-@", str(threads), "-o", bam_path, sam_path], check=True)
+        remove_if_exists(sam_path)
 
         print(Back.GREEN + "Doing samtools index/coverage..." + Style.RESET_ALL)
-        run(f"samtools index {bam_path}")
-        run(f"samtools coverage {bam_path} > {cov_path_detailed}")
-        run(f"samtools coverage -m {bam_path} > {cov_path}")
+        subprocess.run(["samtools", "index", bam_path], check=True)
+        write_command(["samtools", "coverage", bam_path], cov_path_detailed)
+        write_command(["samtools", "coverage", "-m", bam_path], cov_path)
 
         # 檢查 mapped reads 數量
-        mapped_reads = int(run_and_capture(f"samtools view -c -F 4 {bam_path}"))
+        mapped_reads = int(subprocess.check_output(["samtools", "view", "-c", "-F", "4", bam_path], text=True))
         print(Back.GREEN + f"Mapped reads = {mapped_reads}" + Style.RESET_ALL)
 
         # 若完全沒有 mapping，刪除該 genome 的相關檔案

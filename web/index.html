@@ -713,6 +713,14 @@
                     <input id="krakenScInput" type="number" step="0.01" min="0" max="1" value="0.2">
                   </label>
                   <label>
+                    16S／23S RefSeq reference directory
+                    <input id="rrnaReferenceInput" placeholder="Default: DPPP/rrna_ref">
+                  </label>
+                  <label>
+                    NCBI Taxonomy directory for 16S／23S
+                    <input id="rrnaTaxonomyInput" placeholder="Default: rrna_ref/taxonomy">
+                  </label>
+                  <label>
                     VFDB blastn identity (%)
                     <input id="blastIdentityInput" type="number" step="0.1" min="0" max="100" value="95">
                   </label>
@@ -737,6 +745,7 @@
                   <label class="check"><input id="skipRmHumanInput" type="checkbox"> skip human removal</label>
                   <label class="check"><input id="skipFlyeInput" type="checkbox"> skip Flye</label>
                   <label class="check"><input id="skipKrakenInput" type="checkbox"> skip Kraken</label>
+                  <label class="check"><input id="skipRrnaInput" type="checkbox"> skip 16S／23S separation</label>
                   <label class="check"><input id="skipMappingInput" type="checkbox"> skip mapping</label>
                   <label class="check"><input id="skipBlastInput" type="checkbox"> skip blastn</label>
                 </div>
@@ -1137,6 +1146,8 @@
       formData.append("rcf_taxdb", rcfTaxdbInput.value.trim());
       formData.append("rcf_env", rcfEnvInput.value.trim());
       formData.append("kraken_sc", krakenScInput.value);
+      formData.append("rrna_reference", document.getElementById("rrnaReferenceInput").value.trim());
+      formData.append("rrna_taxonomy", document.getElementById("rrnaTaxonomyInput").value.trim());
       formData.append("blast_identity", blastIdentityInput.value || "95");
       formData.append("blast_scovs_min", blastScovsMinInput.value || "0");
       formData.append("detect_outdir", detectOutdirInput.value.trim());
@@ -1144,6 +1155,7 @@
       if (skipRmHumanInput.checked) formData.append("skip_rm_human", "1");
       if (skipFlyeInput.checked) formData.append("skip_flye", "1");
       if (skipKrakenInput.checked) formData.append("skip_kraken", "1");
+      if (document.getElementById("skipRrnaInput").checked) formData.append("skip_rrna", "1");
       if (skipMappingInput.checked) formData.append("skip_mapping", "1");
       if (skipBlastInput.checked) formData.append("skip_blast", "1");
       await submitJob("/api/jobs/detect", formData, "Starting detect pipeline...");

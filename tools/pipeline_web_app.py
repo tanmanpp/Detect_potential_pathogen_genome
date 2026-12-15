@@ -359,12 +359,16 @@ def build_pipeline_args(fields: dict[str, str], reads_path: Path, outdir: Path, 
         "--blast_identity", blast_identity,
         "--blast_scovs_min", blast_scovs_min,
     ]
+    for setting in ("rrna_reference", "rrna_taxonomy"):
+        if value := get_field(fields, setting):
+            args.extend((f"--{setting}", user_path(value, runtime)))
 
     for flag in [
         "skip_len_filter",
         "skip_rm_human",
         "skip_flye",
         "skip_kraken",
+        "skip_rrna",
         "skip_mapping",
         "skip_blast",
     ]:

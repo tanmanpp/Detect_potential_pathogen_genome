@@ -22,6 +22,48 @@ packages and command line tools used by the main workflow, including `seqkit`,
 Recentrifuge is installed in a separate environment named `DPPP-rcf`, because
 it may require a newer Python version than the main pipeline environment.
 
+### Prepare the 16S/23S reference bundle
+
+The pre-mapping stage runs by default when target-genome mapping is enabled.
+Prepare it once under `DPPP`. Download the bacterial and archaeal 16S and 23S
+GenBank files from [NCBI RefSeq Targeted Loci](https://ftp.ncbi.nlm.nih.gov/refseq/TargetedLoci/)
+and extract the [NCBI taxdump](https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz)
+to a directory containing `nodes.dmp` and `names.dmp`.
+
+```bash
+python tools/rrna_screen.py --out rrna_ref \
+  --ssu bacteria.16SrRNA.gbff.gz archaea.16SrRNA.gbff.gz \
+  --lsu bacteria.23SrRNA.gbff.gz archaea.23SrRNA.gbff.gz
+```
+
+Use `--rrna_reference` for a different bundle and `--rrna_taxonomy` for an
+existing taxdump. The default taxonomy location is `rrna_ref/taxonomy`.
+These are local references and are not tracked in Git.
+
+### Pipeline order and summary
+
+Human removal → Flye → Kraken/Recentrifuge → **16S/23S separation and BLAST
+classification** → target-genome mapping → VFDB. The new stage uses the
+non-human FASTQ. Flye, Kraken/Recentrifuge and VFDB retain their existing
+inputs. Mapping receives `04b_rrna/mapping_reads.fastq.gz`.
+
+- The marker screen defaults to ≥200 bp and ≥85% identity in minimap2. It keeps
+  continuous flanks ≥200 bp, preserves quality scores, and splits internal
+  cuts into separate reads. It re-screens trimmed flanks and stops before
+  mapping if `--rrna_max_passes` is reached while markers still pass.
+- BLAST assigns each saved marker fragment to the deepest shared rank
+  (genus or family) among eligible hits within 98% of the best bitscore.
+  Eligible hits cover ≥300 bp and ≥80% of the fragment at ≥95% identity,
+  with E-value ≤1e-10. Conflicting or insufficient evidence is reported as
+  unresolved.
+- `04b_rrna/` contains the sequence, coordinate and classification outputs.
+  `final_results/` carries the fragment taxonomy TSV and summary JSON. The
+  HTML report marks the genus or family of configured mapping targets and
+  lists the target genomes even when no marker hits that taxon. Mapping
+  overlap is counted by original read ID, with flank IDs consolidated.
+- For an explicit legacy mapping run, use `--skip_rrna`. When mapping is
+  skipped, the stage does not run.
+
 ## 2. Start the browser GUI
 
 Windows users should open WSL first, then move to the project folder. For

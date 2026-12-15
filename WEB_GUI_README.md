@@ -20,6 +20,11 @@ depends on Linux bioinformatics tools.
 The main pipeline runs in `DPPP`. Recentrifuge runs in a separate environment
 named `DPPP-rcf`, because it may require a newer Python version.
 
+Target mapping now screens and separates 16S/23S before alignment. Prepare the
+RefSeq bundle and taxdump with the instructions in [README.md](README.md).
+The database settings accept a custom marker bundle and NCBI taxonomy path
+for the WSL or Linux runtime. The skip checkbox is for explicit legacy runs.
+
 On Windows, open WSL first and move to the project folder. For example:
 
 ```bash
