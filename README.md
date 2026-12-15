@@ -40,6 +40,21 @@ Use `--rrna_reference` for a different bundle and `--rrna_taxonomy` for an
 existing taxdump. The default taxonomy location is `rrna_ref/taxonomy`.
 These are local references and are not tracked in Git.
 
+The full taxdump can be reduced to the taxa used by the marker bundle and
+the mapping panel. The subset keeps the original NCBI TaxIDs, names, and
+ancestors, and verifies that the genus/family results match the full dump.
+Build a subset in a new directory and point the pipeline at it:
+
+```bash
+python tools/subset_rrna_taxonomy.py --source /path/to/full-taxdump --out rrna_ref/taxonomy_subset
+# Add --rrna_taxonomy rrna_ref/taxonomy_subset to the pipeline command.
+```
+
+When replacing marker references or adding mapping targets, rebuild the
+subset from the full taxdump. For a custom panel, supply its `--bacteria`,
+`--parasite`, and `--virus` directories to the subset command, or use the
+full taxdump directly.
+
 ### Pipeline order and summary
 
 Human removal → Flye → Kraken/Recentrifuge → **16S/23S separation and BLAST

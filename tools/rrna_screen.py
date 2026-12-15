@@ -76,8 +76,8 @@ def validate_reference(reference, taxonomy):
     for path in (reference / "panel.mmi", *(reference / f"{marker}.{suffix}"
                 for marker in MARKERS for suffix in ("taxids.json", "nin")),
                 taxonomy / "nodes.dmp", taxonomy / "names.dmp"):
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing rRNA reference file: {path}. See README for rRNA setup.")
+        if not path.is_file() or not path.stat().st_size:
+            raise FileNotFoundError(f"Missing or empty rRNA reference file: {path}. See README for rRNA setup.")
 
 
 def best_marker_hits(reference, fastq, threads, min_bp, min_identity):
@@ -239,17 +239,25 @@ def taxon_names(taxonomy, ids, species_names):
     return display, species
 
 
+def mapping_reference_names(target_dirs):
+    return [(category, path.stem) for category, folder in target_dirs.items()
+            for path in sorted(folder.iterdir()) if path.is_file() and path.suffix.lower() in GENOME_SUFFIXES]
+
+
+def target_species_query(name):
+    return " ".join(name.split("_")[:2]).encode()
+
+
 def target_genomes(target_dirs, taxonomy, nodes):
-    references = [(category, path.stem) for category, folder in target_dirs.items()
-                  for path in sorted(folder.iterdir()) if path.is_file() and path.suffix.lower() in GENOME_SUFFIXES]
-    queries = {" ".join(name.split("_")[:2]).encode() for category, name in references if category != "Virus"}
+    references = mapping_reference_names(target_dirs)
+    queries = {target_species_query(name) for category, name in references if category != "Virus"}
     _, species = taxon_names(taxonomy, set(), queries)
     result = []
     for category, name in references:
         target = {"category":category,"genome":name,"genus":None,"family":None,
                   "status":"outside_marker_scope" if category == "Virus" else "taxonomy_unresolved"}
         if category != "Virus":
-            query = " ".join(name.split("_")[:2]).encode()
+            query = target_species_query(name)
             ranks = taxon_levels(species[query, True] or species[query, False], nodes)
             for rank in ("genus","family"):
                 options = {record.get(rank) for record in ranks.values()}
