@@ -177,8 +177,6 @@ def clean_fastq(fastq, output, temporary, ref, threads, min_bp, min_identity, mi
                    for marker in MARKERS}
         for pass_number in range(1, max_passes+1):
             hits = best_marker_hits(ref, current, threads, min_bp, min_identity)
-            if hits and pass_number == max_passes:
-                raise RuntimeError(f"16S/23S still detected after {max_passes-1} trim passes; increase --rrna_max_passes.")
             following = temporary / f"flanks-{pass_number}.fastq"
             next_ancestry = {}
             with following.open("w", encoding="utf-8") as spool:
@@ -189,6 +187,9 @@ def clean_fastq(fastq, output, temporary, ref, threads, min_bp, min_identity, mi
                         stats["input_reads"] += 1
                         stats["input_bases"] += len(sequence)
                     found = independent_hits(hits.pop(read, {}).values())
+                    if found and pass_number == max_passes:
+                        stats["residual_marker_fragments"] += 1
+                        found = []
                     if not found:
                         if read in emitted:
                             raise ValueError(f"Duplicate mapping read ID: {read}")

@@ -76,8 +76,10 @@ still have the plain FASTQ.
 
 - The marker screen defaults to ≥200 bp and ≥85% identity in minimap2. It keeps
   continuous flanks ≥200 bp, preserves quality scores, and splits internal
-  cuts into separate reads. It re-screens trimmed flanks and stops before
-  mapping if `--rrna_max_passes` is reached while markers still pass.
+  cuts into separate reads. The default is at most five trimming rounds
+  followed by a verification scan (`--rrna_max_passes 6` counts all scans).
+  If hits remain during verification, DPPP warns, records the number of
+  affected fragments in `rrna_summary.json`, and retains them for mapping.
 - BLAST assigns each saved marker fragment to the deepest shared rank
   (genus or family) among eligible hits within 98% of the best bitscore.
   Eligible hits cover ≥300 bp and ≥80% of the fragment at ≥95% identity,

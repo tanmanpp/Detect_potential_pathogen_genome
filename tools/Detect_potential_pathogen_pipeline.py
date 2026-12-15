@@ -480,6 +480,10 @@ def main():
                                         max_passes=args.rrna_max_passes)
             rrna_summary = rrna_dir / "rrna_summary.json"
             rrna_counts = json.loads(rrna_summary.read_text(encoding="utf-8"))["counts"]
+            residual = rrna_counts.get("residual_marker_fragments", 0)
+            if residual:
+                note(f"[WARNING] 16S/23S still detected in {residual} fragment(s) after "
+                     f"{args.rrna_max_passes - 1} trim passes. Retaining the fragments for mapping.", log_fp)
             mapping_has_input = rrna_counts.get("mapping_fragments", 0) > 0
             note(f"STEP 4b DONE: mapping input {mapping_fastq}", log_fp)
 

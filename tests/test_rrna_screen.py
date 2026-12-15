@@ -52,6 +52,24 @@ class RrnaScreenTests(unittest.TestCase):
             with gzip.open(output/"rrna_fragments.fastq.gz","rt",encoding="utf-8") as handle:
                 self.assertIn("AAAA\n+\nMLKJ\n",handle.read())
 
+    def test_trim_limit_retains_and_counts_residual_fragment(self):
+        with tempfile.TemporaryDirectory() as working:
+            root = Path(working)
+            reads = root / "reads.fastq"
+            reads.write_text("@read\nAACCGGTT\n+\nIIIIIIII\n", encoding="ascii")
+
+            def align(_, path, *args):
+                header, *_ = next(rrna_screen.fastq_records(path))
+                return {header[1:]: {"16S": marker("16S", 0, 1)}}
+
+            with patch.object(rrna_screen, "best_marker_hits", side_effect=align):
+                counts, fragments = rrna_screen.clean_fastq(reads, root, root, root, 1, 1, 85, 1, 6)
+            self.assertEqual(len(fragments), 5)
+            self.assertEqual(counts["screening_passes"], 6)
+            self.assertEqual(counts["residual_marker_fragments"], 1)
+            self.assertEqual([seq for _, seq, _, _ in
+                              rrna_screen.fastq_records(root / "mapping_reads.fastq")], ["GTT"])
+
     def test_near_tied_genera_fall_back_to_family(self):
         ranks = {1:{"genus":11,"family":100},2:{"genus":22,"family":100}}
         hit = (500,99,.9,350,1)
