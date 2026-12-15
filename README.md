@@ -38,6 +38,15 @@ python tools/rrna_screen.py --out rrna_ref \
 
 Use `--rrna_reference` for a different bundle and `--rrna_taxonomy` for an
 existing taxdump. The default taxonomy location is `rrna_ref/taxonomy`.
+Both indexes are built from `panel.fa`. BLAST uses a per-marker sequence ID
+list against the shared database before applying its hit limit.
+
+To migrate an existing DPPP reference without downloading the sequences again:
+
+```bash
+python tools/rrna_screen.py --from-reference rrna_ref --out rrna_ref_unified
+# Pass --rrna_reference rrna_ref_unified to use the migrated bundle.
+```
 These are local references and are not tracked in Git.
 
 The full taxdump can be reduced to the taxa used by the marker bundle and
@@ -60,7 +69,10 @@ full taxdump directly.
 Human removal → Flye → Kraken/Recentrifuge → **16S/23S separation and BLAST
 classification** → target-genome mapping → VFDB. The new stage uses the
 non-human FASTQ. Flye, Kraken/Recentrifuge and VFDB retain their existing
-inputs. Mapping receives `04b_rrna/mapping_reads.fastq.gz`.
+inputs. Mapping and the HTML summary read `04b_rrna/mapping_reads.fastq`
+directly. After the summary is written, DPPP archives it as
+`04b_rrna/mapping_reads.fastq.gz`. A run interrupted before archiving can
+still have the plain FASTQ.
 
 - The marker screen defaults to ≥200 bp and ≥85% identity in minimap2. It keeps
   continuous flanks ≥200 bp, preserves quality scores, and splits internal

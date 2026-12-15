@@ -38,8 +38,13 @@ class RrnaScreenTests(unittest.TestCase):
             self.assertEqual(counts["mapping_parent_reads"],2)
             self.assertEqual(counts["mapping_fragments"],3)
             self.assertEqual(counts["screening_passes"],3)
-            self.assertEqual({(seq,qual) for _,seq,_,qual in rrna_screen.fastq_records(output/"mapping_reads.fastq.gz")},
+            clean = output / "mapping_reads.fastq"
+            self.assertEqual({(seq,qual) for _,seq,_,qual in rrna_screen.fastq_records(clean)},
                              {("ATGC","!!!!"),("AAA","ABC"),("GGGG","NOPQ")})
+            original = clean.read_bytes()
+            archive = rrna_screen.archive_mapping_reads(clean)
+            self.assertFalse(clean.exists())
+            self.assertEqual(gzip.decompress(archive.read_bytes()), original)
             with (output/"mapping_parents.tsv").open(newline="",encoding="utf-8") as handle:
                 self.assertEqual([(row["original_read_id"],row["start_0"],row["end_exclusive"])
                                   for row in csv.DictReader(handle,delimiter="\t")],

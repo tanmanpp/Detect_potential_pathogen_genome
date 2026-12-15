@@ -11,7 +11,7 @@ import shutil
 import re
 import tempfile
 
-from rrna_screen import screen as screen_rrna, validate_reference as validate_rrna_reference
+from rrna_screen import archive_mapping_reads, screen as screen_rrna, validate_reference as validate_rrna_reference
 
 def run_cmd(cmd, log_fp: Path, cwd: Path | None = None, allow_fail: bool = False) -> bool:
     """執行 shell 指令，stdout/stderr 同步寫入 log，失敗就中止。"""
@@ -515,7 +515,9 @@ def main():
     elif (not args.skip_rrna and (final_dir / "rrna_summary.json").is_file()
           and (rrna_dir / "rrna_summary.json").is_file()):
         rrna_summary = rrna_dir / "rrna_summary.json"
-        mapping_fastq = rrna_dir / "mapping_reads.fastq.gz"
+        mapping_fastq = rrna_dir / "mapping_reads.fastq"
+        if not mapping_fastq.is_file():
+            mapping_fastq = rrna_dir / "mapping_reads.fastq.gz"
 
     # -------------------------
     # STEP 6) Blastn with virulence DB (reads & contigs 各跑一份)
@@ -788,6 +790,10 @@ def main():
         f"  - blastn : {'YES' if blast_has_result else 'NO'}"
     )
     note(summary, log_fp)
+
+    if rrna_summary is not None and mapping_fastq == rrna_dir / "mapping_reads.fastq":
+        archive = archive_mapping_reads(mapping_fastq)
+        note(f"[INFO] archived rRNA-screened mapping reads: {archive}", log_fp)
 
     print(f"[OK] Pipeline finished. Output: {out_root / sid}")
     print(f"[LOG] {log_fp}")
