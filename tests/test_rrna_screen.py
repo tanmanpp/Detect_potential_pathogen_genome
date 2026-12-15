@@ -68,6 +68,19 @@ class RrnaScreenTests(unittest.TestCase):
         self.assertNotIn("Unmatched_genome",rendered)
         self.assertNotIn("後續 mapping 目標參考的分類群",rendered)
         self.assertIn("23S rRNA",rendered)
+        self.assertEqual(rendered.count('<ul class="rrna-bars">'),1)
+        self.assertIn("只到科",rendered)
+        self.assertIn("2 · 100.0%",rendered)
+
+    def test_chart_uses_all_marker_fragments_as_denominator(self):
+        taxa = [{"rank":"genus","taxon":f"Genus {index}","count":2} for index in range(6)]
+        taxa.extend([{"rank":"family","taxon":"Family","count":3},
+                     {"rank":"unresolved","taxon":"","count":5}])
+        rendered = report.render_rrna_bars(taxa,20)
+        self.assertNotIn("Genus 5",rendered)
+        self.assertIn("其他屬",rendered)
+        self.assertIn("3 · 15.0%",rendered)
+        self.assertIn("5 · 25.0%",rendered)
 
 
 if __name__ == "__main__":

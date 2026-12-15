@@ -909,6 +909,48 @@ _UPSET_JS = """
 </script>
 """
 
+_RRNA_CHART_CSS = """
+#rrna .rrna-bars { list-style:none; margin:.6rem 0 1rem; padding:0; }
+#rrna .rrna-bars li { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(2rem,2fr) auto;
+  align-items:center; gap:.65rem; padding:.22rem 0; }
+#rrna .rrna-bar-label { overflow-wrap:anywhere; }
+#rrna .rrna-bar-track { display:block; height:.65rem; border-radius:.2rem; background:#e6edf0; overflow:hidden; }
+#rrna .rrna-bar-fill { display:block; height:100%; background:#137a70; }
+#rrna .rrna-bar-fill.family { background:#5277a6; }
+#rrna .rrna-bar-fill.unresolved { background:#7b8994; }
+#rrna .rrna-bar-count { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+@media (max-width:480px) {
+  #rrna .rrna-bars li { grid-template-columns:minmax(0,1fr) auto; gap:.15rem .5rem; }
+  #rrna .rrna-bar-track { grid-column:1/-1; grid-row:2; }
+}
+"""
+
+
+def render_rrna_bars(taxa, total):
+    genera = [row for row in taxa if row["rank"] == "genus"]
+    counts = [(row["taxon"], row["count"], "genus") for row in genera[:5]]
+    counts.extend([
+        ("其他屬", sum(row["count"] for row in genera[5:]), "genus"),
+        ("只到科", sum(row["count"] for row in taxa if row["rank"] == "family"), "family"),
+        ("未定", sum(row["count"] for row in taxa if row["rank"] == "unresolved"), "unresolved"),
+    ])
+    rows = []
+    for name, count, rank in counts:
+        if not count:
+            continue
+        percentage = 100 * count / total
+        rows.append(
+            f'<li><span class="rrna-bar-label">{html.escape(name)}</span>'
+            '<span class="rrna-bar-track" aria-hidden="true">'
+            f'<span class="rrna-bar-fill {rank}" style="width:{percentage:.4f}%"></span></span>'
+            f'<span class="rrna-bar-count">{count:,} · {percentage:.1f}%</span></li>'
+        )
+    return (
+        '<p class="muted">前五個屬與其他分類結果。橫條以該標記的全部片段為分母。</p>'
+        f'<ul class="rrna-bars">{"".join(rows)}</ul>'
+    )
+
+
 def render_rrna_section(summary):
     """Mark taxonomy matches to panel targets, independent of mapping positivity."""
     counts = summary["counts"]
@@ -918,7 +960,7 @@ def render_rrna_section(summary):
         for rank in ("genus", "family"):
             if target[rank]:
                 mapping_names[rank, target[rank]].append(target["genome"])
-    out = ["<section id='rrna'><h1>16S／23S rRNA 分類</h1>",
+    out = ["<section id='rrna'><h1>16S／23S rRNA 分類</h1>", f"<style>{_RRNA_CHART_CSS}</style>",
            f"<p>標記原始 reads {counts.get('marked_reads', 0):,} 條；"
            f"保留合格側翼 {counts.get('saved_flanks', 0):,} 個；"
            f"送進 mapping 的片段 {counts.get('mapping_fragments', 0):,} 個。</p>",
@@ -931,6 +973,7 @@ def render_rrna_section(summary):
         total = sum(row["count"] for row in taxa)
         out.append(f"<h2>{marker} rRNA（{total:,} 個片段）</h2>")
         if total:
+            out.append(render_rrna_bars(taxa, total))
             rows = [(rank_labels[row["rank"]], row["taxon"] or "未定", f"{row['count']:,}",
                      f"{100*row['count']/total:.1f}%",
                      "、".join(mapping_names[row["rank"], row["taxid"]]) or "—") for row in taxa]
