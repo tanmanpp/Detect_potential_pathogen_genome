@@ -194,6 +194,7 @@
       gap: 14px;
     }
 
+    [hidden] { display: none !important; }
     .full { grid-column: 1 / -1; }
 
     label {
@@ -231,6 +232,45 @@
       flex-wrap: wrap;
       gap: 12px;
       align-items: center;
+    }
+
+    .batch-table {
+      width: 100%;
+      min-width: 560px;
+      border-collapse: collapse;
+    }
+
+    .batch-table th,
+    .batch-table td {
+      padding: 8px;
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    .batch-table th:first-child { width: 55%; }
+    .batch-table th:nth-child(2) { width: 25%; }
+
+    .batch-read-picker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .batch-read-picker input {
+      flex: 1;
+      min-width: 0;
+      width: 0;
+    }
+
+    .batch-table input,
+    .batch-table button {
+      height: 44px;
+      box-sizing: border-box;
+    }
+
+    .batch-table button {
+      flex-shrink: 0;
+      white-space: nowrap;
     }
 
     .actions {
@@ -596,8 +636,8 @@
                 POD5 input
                 <input id="readsPathInput" placeholder="Select a POD5 file or folder" readonly>
                 <div class="picker-actions">
-                  <button id="pickPod5FileBtn" type="button" class="secondary">Select POD5 file</button>
-                  <button id="pickPod5DirBtn" type="button" class="secondary">Select POD5 folder</button>
+                  <button id="pickPod5FileBtn" type="button" class="secondary">Browse POD5 file</button>
+                  <button id="pickPod5DirBtn" type="button" class="secondary">Browse POD5 folder</button>
                 </div>
               </label>
 
@@ -634,10 +674,11 @@
               </label>
 
               <label class="full picker">
-                Dorado output root folder
-                <input id="doradoOutdirInput" placeholder="Select Dorado output folder" readonly>
+                Dorado demux output folder (required)
+                <input id="doradoOutdirInput" placeholder="Select Dorado output folder" readonly required>
+                <small>Barcode FASTQ files are saved directly in this folder. Use a different folder if filenames already exist.</small>
                 <div class="picker-actions">
-                  <button id="pickDoradoOutdirBtn" type="button" class="secondary">Select output folder</button>
+                  <button id="pickDoradoOutdirBtn" type="button" class="secondary">Browse output folder</button>
                 </div>
               </label>
 
@@ -652,19 +693,27 @@
               <div>
                 <div class="stage-kicker">Cell 2</div>
                 <h3>Detect pipeline</h3>
-                <p class="stage-note">Select one FASTQ or FASTA reads file and run the detect pipeline independently.</p>
+                <p class="stage-note">Run one sample or register multiple reads / Sample ID pairs for sequential analysis.</p>
               </div>
             </div>
             <div class="grid">
-              <label class="full picker">
+              <label class="full">Input mode
+                <select id="detectMode"><option value="single">Single sample</option><option value="batch">Batch samples</option></select>
+              </label>
+              <div id="batchInputPanel" class="full" hidden>
+                <div style="overflow-x:auto"><table class="batch-table"><thead><tr><th>Reads file</th><th>Sample ID</th><th>Action</th><th>Validation</th></tr></thead><tbody id="batchRows"></tbody></table></div>
+                <button id="addBatchRowBtn" type="button" class="secondary">Add sample</button>
+                <p>All samples share the settings and required output root folder below. Samples run in row order, one at a time.</p>
+              </div>
+              <label id="singleReadsLabel" class="full picker">
                 Detect pipeline reads
                 <input id="detectReadsPathInput" placeholder="Select demux FASTQ/FASTA file" readonly>
                 <div class="picker-actions">
-                  <button id="pickDetectReadsBtn" type="button" class="secondary">Select reads file</button>
+                  <button id="pickDetectReadsBtn" type="button" class="secondary">Browse reads file</button>
                 </div>
               </label>
 
-              <label>
+              <label id="singleSampleLabel">
                 Sample ID
                 <input id="sampleIdInput" placeholder="Sample_001">
               </label>
@@ -689,8 +738,8 @@
               </label>
 
               <label class="full">
-                Human minimap2 index
-                <input id="humanIndexInput" placeholder="/home/user/reference/hg38.mmi">
+                Human minimap2 index (default: GRCh38.p14)
+                <input id="humanIndexInput" placeholder="Preparing default human reference...">
               </label>
 
               <details open>
@@ -729,10 +778,11 @@
                     <input id="blastScovsMinInput" type="number" step="0.1" min="0" max="100" value="0">
                   </label>
                   <label class="full picker">
-                    Detect pipeline output root folder
-                    <input id="detectOutdirInput" placeholder="Select detect output folder" readonly>
+                    Detect pipeline output root folder (required)
+                    <input id="detectOutdirInput" placeholder="Select detect output folder" readonly required>
+                    <small>Outputs are saved under this folder / sample ID / step folders.</small>
                     <div class="picker-actions">
-                      <button id="pickDetectOutdirBtn" type="button" class="secondary">Select output folder</button>
+                      <button id="pickDetectOutdirBtn" type="button" class="secondary">Browse output folder</button>
                     </div>
                   </label>
                 </div>
@@ -843,7 +893,7 @@
             <p><strong>Purpose:</strong> Convert raw Nanopore POD5 signal files into sequence reads before barcode separation.</p>
             <p><strong>Current settings:</strong> The web UI lets users choose <code>fast</code>, <code>hac</code>, or <code>sup</code> model mode and <code>auto</code>, <code>cpu</code>, or <code>cuda:all</code> device. The command uses <code>--no-trim</code> so barcode information is preserved for demux, and <code>--emit-fastq</code> so the basecaller output is FASTQ instead of BAM.</p>
             <p><strong>Input:</strong> A single <code>.pod5</code> file or a folder containing POD5 files.</p>
-            <div class="step-meta">Output folder: <code>&lt;outdir&gt;/&lt;sample_id&gt;/00_dorado/</code><br>Key output: <code>&lt;sample_id&gt;.basecalled.fastq</code></div>
+            <div class="step-meta">Intermediate basecalled FASTQ is temporary. The final outputs are the per-barcode FASTQs.</div>
           </article>
 
           <article id="step-dorado-demux" class="step-card">
@@ -852,7 +902,7 @@
             <p><strong>Purpose:</strong> Split the basecalled reads into barcode-specific FASTQ files so a single sample can be selected for the detect pipeline.</p>
             <p><strong>Current settings:</strong> Users provide the Dorado kit name, such as <code>SQK-RBK114-24</code>. Demux is run with <code>--emit-fastq</code>, so the demultiplexed outputs are FASTQ files.</p>
             <p><strong>Next step:</strong> Choose the appropriate demux FASTQ file in Cell 2 as the detect pipeline input.</p>
-            <div class="step-meta">Output folder: <code>&lt;outdir&gt;/&lt;sample_id&gt;/00_dorado/demux/</code><br>Key output: per-barcode FASTQ files</div>
+            <div class="step-meta">Output folder: the selected Dorado output folder<br>Key output: per-barcode FASTQ files</div>
           </article>
 
           <article id="step-seqkit" class="step-card">
@@ -868,7 +918,7 @@
             <span class="step-num">2</span>
             <h3>Remove Human Reads</h3>
             <p><strong>Purpose:</strong> Remove host-derived reads before pathogen-focused analyses.</p>
-            <p><strong>Reference preparation:</strong> Download a human genome reference such as GRCh38 from <a href="https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001405.40/" target="_blank" rel="noreferrer">NCBI Datasets GRCh38.p14</a>, then build or provide the minimap2-compatible reference path used in the Cell 2 <code>Human minimap2 index</code> field.</p>
+            <p><strong>Reference preparation:</strong> During web UI startup, the project downloads <a href="https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.fna.gz" target="_blank" rel="noreferrer">NCBI GRCh38.p14 genomic FASTA</a> into <code>ref/GCF_000001405.40_GRCh38.p14_genomic.fna.gz</code>. This is the default for the Cell 2 <code>Human minimap2 index</code> field, but you can replace it with another minimap2-compatible reference.</p>
             <p><strong>Current method:</strong> Reads are mapped to the human reference with <code>minimap2 -ax map-ont</code>, sorted with <code>samtools sort</code>, and unmapped reads are extracted with <code>samtools fastq -f 4</code>. The remaining reads are also converted to FASTA with <code>seqkit fq2fa</code>.</p>
             <p><strong>Cleanup:</strong> Human mapping BAM and BAI intermediates are removed after unmapped reads are generated.</p>
             <div class="step-meta">Directory: <code>02_rm_human</code><br>Key output: <code>rmhum.fastq</code>, <code>rmhum.fasta</code></div>
@@ -966,6 +1016,13 @@
     const skipMappingInput = document.getElementById("skipMappingInput");
     const skipBlastInput = document.getElementById("skipBlastInput");
 
+    const detectMode = document.getElementById("detectMode");
+    let currentBatchId = null;
+    let batchTimer = null;
+    let batchActive = false;
+    let followBatchJob = true;
+    let currentJobStatus = null;
+    let submittingBatch = false;
     let currentJobId = null;
     let pollTimer = null;
 
@@ -1011,10 +1068,10 @@
     function setStatus(text) {
       statusPill.textContent = text;
       statusPill.className = `status ${text}`;
-      const busy = text === "running" || text === "queued";
+      const busy = batchActive || submittingBatch || text === "running" || text === "queued";
       startDoradoBtn.disabled = busy;
       startDetectBtn.disabled = busy;
-      cancelBtn.disabled = !(currentJobId && text === "running");
+      cancelBtn.disabled = !(currentJobId && currentJobStatus === "running");
     }
 
     function showError(message) {
@@ -1034,18 +1091,28 @@
       }
     }
 
-    async function refreshJob() {
-      if (!currentJobId) return;
-      const res = await fetch(`/api/jobs/${encodeURIComponent(currentJobId)}`);
-      if (!res.ok) return;
-      const job = await res.json();
-      renderJob(job);
-      if (!["finished", "failed", "cancelled"].includes(job.status)) {
+    async function refreshJob({ schedule = true } = {}) {
+      if (pollTimer) clearTimeout(pollTimer);
+      const requestedJobId = currentJobId;
+      if (!requestedJobId) return;
+      try {
+        const res = await fetch(`/api/jobs/${encodeURIComponent(requestedJobId)}`);
+        if (!res.ok) throw new Error("Unable to load sample log and results");
+        const job = await res.json();
+        if (currentJobId !== requestedJobId) return;
+        renderJob(job);
+      } catch (err) {
+        if (currentJobId === requestedJobId) showError(err.message);
+      }
+      if (schedule && currentJobId === requestedJobId &&
+          !(currentBatchId && followBatchJob) &&
+          !["finished", "failed", "cancelled"].includes(currentJobStatus)) {
         pollTimer = setTimeout(refreshJob, 3000);
       }
     }
 
     function renderJob(job) {
+      currentJobStatus = job.status;
       setStatus(job.status);
       const outputLine = job.job_type === "dorado"
         ? `Dorado output: ${job.demux_dir || job.preprocess_dir}`
@@ -1054,6 +1121,7 @@
         <strong>${job.sample_id}</strong><br>
         Job type: ${job.job_type}<br>
         Job ID: ${job.id}<br>
+        Output root folder: ${job.outdir}<br>
         ${outputLine}
       `;
       const webLog = job.logs?.web_runner || "";
@@ -1093,6 +1161,8 @@
         });
         const payload = await res.json();
         if (!res.ok) throw new Error(payload.error || "Failed to start job");
+        currentBatchId = null;
+        if (batchTimer) clearTimeout(batchTimer);
         currentJobId = payload.id;
         if (pollTimer) clearTimeout(pollTimer);
         renderJob(payload);
@@ -1104,6 +1174,10 @@
     }
 
     startDoradoBtn.addEventListener("click", async () => {
+      if (!doradoOutdirInput.value.trim()) {
+        showError("Please select a Dorado output root folder.");
+        return;
+      }
       if (!readsPathInput.value.trim()) {
         showError("Please select a POD5 file or POD5 folder.");
         return;
@@ -1123,6 +1197,14 @@
     });
 
     startDetectBtn.addEventListener("click", async () => {
+      if (detectMode.value === "batch") {
+        await submitBatch();
+        return;
+      }
+      if (!detectOutdirInput.value.trim()) {
+        showError("Please select a Detect pipeline output root folder.");
+        return;
+      }
       if (!detectReadsPathInput.value.trim()) {
         showError("Please select one FASTQ or FASTA reads file.");
         return;
@@ -1131,13 +1213,14 @@
         showError("Please enter a sample ID.");
         return;
       }
-      if (!humanIndexInput.value.trim()) {
-        showError("Please enter the human minimap2 index path.");
-        return;
-      }
       const formData = new FormData();
       formData.append("detect_reads_path", detectReadsPathInput.value.trim());
       formData.append("sample_id", sampleIdInput.value.trim());
+      appendDetectSettings(formData);
+      await submitJob("/api/jobs/detect", formData, "Starting detect pipeline...");
+    });
+
+    function appendDetectSettings(formData) {
       formData.append("detect_runtime", detectRuntimeInput.value);
       formData.append("threads", threadsInput.value);
       formData.append("min_len", minLenInput.value);
@@ -1158,8 +1241,136 @@
       if (document.getElementById("skipRrnaInput").checked) formData.append("skip_rrna", "1");
       if (skipMappingInput.checked) formData.append("skip_mapping", "1");
       if (skipBlastInput.checked) formData.append("skip_blast", "1");
-      await submitJob("/api/jobs/detect", formData, "Starting detect pipeline...");
-    });
+    }
+
+    const batchResults = document.createElement("div");
+    batchResults.className = "full";
+    batchResults.innerHTML = '<p id="batchProgress"></p><button id="stopBatchBtn" type="button" class="secondary" hidden>Stop entire batch</button><button id="followBatchBtn" type="button" class="secondary" hidden>Follow running sample in Job Monitor</button><div id="batchJobList"></div>';
+    document.getElementById("batchInputPanel").after(batchResults);
+
+    function addBatchRow() {
+      const row = document.createElement("tr");
+      row.innerHTML = '<td><div class="batch-read-picker"><input class="batch-reads" readonly placeholder="Select FASTQ/FASTA"><button type="button" class="secondary browse">Browse</button></div></td><td><input class="batch-sid" placeholder="Sample_001"></td><td><button type="button" class="secondary remove">Remove</button></td><td class="row-error" role="alert"></td>';
+      row.querySelector(".browse").onclick = () => openPicker("/api/pick/detect-reads-file", row.querySelector(".batch-reads"));
+      row.querySelector(".remove").onclick = () => row.remove();
+      document.getElementById("batchRows").appendChild(row);
+    }
+    document.getElementById("addBatchRowBtn").onclick = addBatchRow;
+    addBatchRow();
+    detectMode.onchange = () => {
+      const batch = detectMode.value === "batch";
+      document.getElementById("batchInputPanel").hidden = !batch;
+      document.getElementById("singleReadsLabel").hidden = batch;
+      document.getElementById("singleSampleLabel").hidden = batch;
+      startDetectBtn.textContent = batch ? "Start batch analysis" : "Start detect pipeline";
+    };
+
+    async function submitBatch() {
+      showError("");
+      const rows = [...document.querySelectorAll("#batchRows tr")];
+      const samples = rows.map(row => {
+        row.querySelector(".row-error").textContent = "";
+        return {reads_path: row.querySelector(".batch-reads").value.trim(), sample_id: row.querySelector(".batch-sid").value.trim()};
+      });
+      if (!detectOutdirInput.value.trim()) { showError("Please select a Detect pipeline output root folder."); return; }
+      if (!samples.length) { showError("Add at least one sample."); return; }
+      const formData = new FormData();
+      appendDetectSettings(formData);
+      submittingBatch = true;
+      setStatus("queued");
+      try {
+        const res = await fetch("/api/batches/detect", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({fields: Object.fromEntries(formData), samples})});
+        const data = await res.json();
+        if (!res.ok) {
+          for (const err of data.errors || []) if (rows[err.row - 1]) rows[err.row - 1].querySelector(".row-error").textContent = err.error;
+          throw new Error(data.error || "Batch submission failed");
+        }
+        currentBatchId = data.id;
+        followBatchJob = true;
+        currentJobId = null;
+        currentJobStatus = null;
+        logBox.textContent = "Waiting for the first batch sample...";
+        filesBox.replaceChildren();
+        batchActive = true;
+        if (batchTimer) clearTimeout(batchTimer);
+        renderBatch(data);
+        batchTimer = setTimeout(refreshBatch, 1500);
+      } catch (err) { showError(err.message); setStatus("failed"); }
+      finally { submittingBatch = false; setStatus(statusPill.textContent); }
+    }
+
+    function renderBatch(batch) {
+      batchActive = ["queued", "running"].includes(batch.status);
+      document.getElementById("batchProgress").textContent = `Batch: ${batch.completed}/${batch.total} completed · ${batch.status} · Output root: ${batch.outdir}`;
+      document.getElementById("stopBatchBtn").hidden = !batchActive;
+      detectMode.disabled = batchActive;
+      for (const el of document.querySelectorAll("#batchInputPanel input, #batchInputPanel button")) el.disabled = batchActive;
+      const list = document.getElementById("batchJobList");
+      list.replaceChildren();
+      for (const job of batch.jobs) {
+        const line = document.createElement("p");
+        const view = document.createElement("button");
+        view.type = "button";
+        view.className = "secondary";
+        view.textContent = `${job.sample_id} · ${job.status} — View log and results`;
+        view.onclick = async () => {
+          followBatchJob = false;
+          document.getElementById("followBatchBtn").hidden = false;
+          currentJobId = job.id;
+          currentJobStatus = job.status;
+          if (pollTimer) clearTimeout(pollTimer);
+          await refreshJob();
+        };
+        line.append(view);
+        if (job.status === "queued") {
+          const cancel = document.createElement("button");
+          cancel.type = "button"; cancel.className = "secondary"; cancel.textContent = "Cancel sample";
+          cancel.onclick = async () => {
+            try {
+              const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/cancel`, {method: "POST"});
+              if (!res.ok) throw new Error("Unable to cancel sample");
+              await refreshBatch();
+            } catch (err) { showError(err.message); }
+          };
+          line.append(cancel);
+        }
+        if (job.error) line.append(document.createTextNode(` ${job.error}`));
+        list.append(line);
+      }
+      document.getElementById("followBatchBtn").hidden = followBatchJob;
+      if (followBatchJob && batch.jobs.length) {
+        const activeJob = batch.jobs.find(job => job.status === "running") ||
+          batch.jobs.find(job => job.status === "queued") || batch.jobs[batch.jobs.length - 1];
+        currentJobId = activeJob.id;
+        currentJobStatus = activeJob.status;
+        void refreshJob({ schedule: false });
+      }
+      setStatus(currentJobStatus || batch.status);
+    }
+
+    async function refreshBatch() {
+      if (batchTimer) clearTimeout(batchTimer);
+      try {
+        const res = await fetch(`/api/batches/${encodeURIComponent(currentBatchId)}`);
+        if (!res.ok) throw new Error("Unable to refresh batch status");
+        const data = await res.json();
+        renderBatch(data);
+      } catch (err) { showError(err.message); }
+      if (batchActive) batchTimer = setTimeout(refreshBatch, 3000);
+    }
+    document.getElementById("followBatchBtn").onclick = async () => {
+      followBatchJob = true;
+      if (pollTimer) clearTimeout(pollTimer);
+      await refreshBatch();
+    };
+    document.getElementById("stopBatchBtn").onclick = async () => {
+      try {
+        const res = await fetch(`/api/batches/${encodeURIComponent(currentBatchId)}/cancel`, {method: "POST"});
+        if (!res.ok) throw new Error("Unable to stop batch");
+        renderBatch(await res.json());
+        if (currentJobId) await refreshJob();
+      } catch (err) { showError(err.message); }
+    };
 
     cancelBtn.addEventListener("click", async () => {
       if (!currentJobId) return;
@@ -1185,8 +1396,13 @@
     fetch("/api/health")
       .then((res) => res.json())
       .then((data) => {
-        const pickerText = data.native_picker_available ? "picker ready" : "picker unavailable";
+        const pickerText = data.native_picker_available
+          ? `${data.picker_backend || "native"} file browser ready`
+          : "file browser unavailable";
         health.textContent = data.wsl_available ? `server OK, WSL detected, ${pickerText}` : `server OK, ${pickerText}`;
+        if (!humanIndexInput.value.trim() && data.default_human_index) {
+          humanIndexInput.value = data.default_human_index;
+        }
       })
       .catch(() => {
         health.textContent = "server not reachable";

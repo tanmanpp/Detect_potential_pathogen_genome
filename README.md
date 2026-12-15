@@ -128,16 +128,17 @@ Kraken/Recentrifuge and blastn analyses.
 
 ## 5. Output
 
-GUI-submitted jobs write to:
+Detect requires a user-selected output root. In Batch mode, pair each reads
+file with its Sample ID. Each sample writes to:
 
 ```text
-web_runs/results/<sample_id>/
+<selected detect output>/<sample_id>/
 ```
 
 The final report and collected files are in:
 
 ```text
-web_runs/results/<sample_id>/final_results/
+<selected detect output>/<sample_id>/final_results/
 ```
 
 ## 6. Windows notes

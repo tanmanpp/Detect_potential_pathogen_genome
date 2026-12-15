@@ -208,6 +208,7 @@ def main():
     default_blast_script = project_root / "tools" / "run_blastn_with_virulent_database.sh"
     default_report_script = project_root / "tools" / "generate_pipeline_summary_html.py"
     default_vfdb = project_root / "VFDB" / "VFDB_setA_nt_rename.fas"
+    default_human_reference = project_root / "ref" / "GCF_000001405.40_GRCh38.p14_genomic.fna.gz"
 
     ap = argparse.ArgumentParser(
         description="Detect potential pathogen pipeline (len filter -> rm human -> flye -> kraken2/rcf -> mapping -> blastn)",
@@ -216,14 +217,15 @@ def main():
 
     ap.add_argument("-i", "--reads", required=True, help="輸入 FASTQ（建議為 demux 後單一樣本 reads）")
     ap.add_argument("-sid", "--sample_id", required=True, help="樣本 ID（會用於輸出檔名/資料夾）")
-    ap.add_argument("-o", "--outdir", default="output", help="輸出根目錄")
+    ap.add_argument("-o", "--outdir", required=True, help="輸出根目錄（其下保留 sample ID 資料夾）")
     ap.add_argument("-t", "--threads", type=int, default=8, help="threads")
 
     # Step 1: seqkit
     ap.add_argument("--min_len", type=int, default=200, help="SeqKit length filter 最小長度")
 
     # Step 2: human removal
-    ap.add_argument("--human_index", required=True, help="minimap2 human index prefix（例如 hg38.mmi 或 minimap2 index prefix）")
+    ap.add_argument("--human_index", default=str(default_human_reference),
+                    help="minimap2 human reference or index path")
 
     # Step 4: kraken2 + rcf
     ap.add_argument("--kraken_db", default="/home/yilun/YiLun/kraken_database/standard", help="Kraken2 DB 路徑")
@@ -273,6 +275,8 @@ def main():
     if not args.skip_mapping and not args.skip_rrna:
         validate_rrna_reference(args.rrna_reference, taxonomy_dir)
 
+    if not args.outdir.strip():
+        ap.error("--outdir must specify an output folder")
     out_root = Path(args.outdir).resolve()
     out_root.mkdir(parents=True, exist_ok=True)
 

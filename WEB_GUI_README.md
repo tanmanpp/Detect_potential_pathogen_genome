@@ -84,19 +84,25 @@ denovo-contig Kraken/Recentrifuge and denovo-contig blastn are skipped.
 
 ## Output
 
-By default, web-submitted jobs write to:
+Detect requires an output root. Both single and batch runs write each sample
+under that selected folder:
 
 ```text
-web_runs/results/<sample_id>/
+<selected detect output>/<sample_id>/
 ```
 
 The browser monitor shows the live pipeline log and links files from:
 
 ```text
-web_runs/results/<sample_id>/final_results/
+<selected detect output>/<sample_id>/final_results/
 ```
 
-Users can also fill an output folder in the advanced settings.
+In Batch mode, enter one read file and Sample ID per row. Output and pipeline
+settings are shared; the samples run sequentially and have separate results.
+
+Dorado puts per-barcode FASTQ files directly in the selected Dorado output
+folder. The basecalled FASTQ and demux staging directory are temporary. If
+an existing FASTQ would be overwritten, the job reports a filename conflict.
 
 ## Windows troubleshooting
 
