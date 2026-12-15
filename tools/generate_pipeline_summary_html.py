@@ -977,7 +977,9 @@ def render_rrna_section(summary):
             rows = [(rank_labels[row["rank"]], row["taxon"] or "未定", f"{row['count']:,}",
                      f"{100*row['count']/total:.1f}%",
                      "、".join(mapping_names[row["rank"], row["taxid"]]) or "—") for row in taxa]
+            out.append("<details><summary>查看詳細分類</summary>")
             out.append(html_table(("位階","分類群","片段數","占同類標記","同分類群的 mapping 目標參考"), rows))
+            out.append("</details>")
         else:
             out.append("<p class='muted'>沒有偵測到符合門檻的片段。</p>")
     out.append("</section>")

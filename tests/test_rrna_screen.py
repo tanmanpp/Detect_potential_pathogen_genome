@@ -69,6 +69,10 @@ class RrnaScreenTests(unittest.TestCase):
         self.assertNotIn("後續 mapping 目標參考的分類群",rendered)
         self.assertIn("23S rRNA",rendered)
         self.assertEqual(rendered.count('<ul class="rrna-bars">'),1)
+        self.assertEqual(rendered.count("<details><summary>查看詳細分類</summary>"),1)
+        self.assertLess(rendered.index('class="rrna-bars"'),rendered.index("<details>"))
+        self.assertLess(rendered.index("<details>"),rendered.index("Organism_name"))
+        self.assertNotIn("<details open",rendered)
         self.assertIn("只到科",rendered)
         self.assertIn("2 · 100.0%",rendered)
 
