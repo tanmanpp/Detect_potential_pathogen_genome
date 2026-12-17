@@ -16,8 +16,10 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -41,6 +43,7 @@ WEB_DIR = PROJECT_ROOT / "web"
 RUNS_DIR = PROJECT_ROOT / "web_runs"
 JOBS_DIR = RUNS_DIR / "jobs"
 RESULTS_DIR = RUNS_DIR / "results"
+DEFAULT_HUMAN_REFERENCE = PROJECT_ROOT / "ref" / "GCF_000001405.40_GRCh38.p14_genomic.fna.gz"
 DEFAULT_RCF_ENV = os.environ.get("PATHOGEN_RCF_ENV", "DPPP-rcf")
 
 PIPELINE_SCRIPT = TOOLS_DIR / "Detect_potential_pathogen_pipeline.py"
@@ -70,6 +73,7 @@ class Job:
     returncode: int | None = None
     error: str | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
+    demux_files: tuple[str, ...] = ()
 
     @property
     def log_path(self) -> Path:
@@ -85,7 +89,7 @@ class Job:
 
     @property
     def preprocess_dir(self) -> Path:
-        return self.sample_dir / "00_dorado"
+        return self.job_dir
 
     @property
     def pipeline_log_path(self) -> Path:
@@ -93,11 +97,13 @@ class Job:
 
     @property
     def demux_dir(self) -> Path:
-        return self.preprocess_dir / "demux"
+        return self.outdir
 
 
 JOBS: dict[str, Job] = {}
 JOBS_LOCK = threading.Lock()
+BATCHES: dict[str, dict] = {}
+BATCH_LOCK = threading.RLock()
 
 
 def sanitize_id(value: str) -> str:
@@ -189,41 +195,6 @@ def strip_all_suffixes(name: str) -> str:
     return p.name
 
 
-def find_demux_fastq(demux_dir: Path, sample_key: str) -> Path:
-    candidates: list[Path] = []
-    for pattern in ("*.fastq", "*.fq", "*.fastq.gz", "*.fq.gz"):
-        candidates.extend(demux_dir.rglob(pattern))
-    candidates = [p for p in candidates if p.is_file()]
-    if not candidates:
-        raise FileNotFoundError(f"No demultiplexed FASTQ files found in: {demux_dir}")
-
-    norm_key = sample_key.strip().lower()
-    if not norm_key:
-        if len(candidates) == 1:
-            return candidates[0]
-        raise FileNotFoundError(f"Demux sample key is empty and multiple FASTQ files were found in: {demux_dir}")
-
-    exact: list[Path] = []
-    partial: list[Path] = []
-    for fp in candidates:
-        base = strip_all_suffixes(fp.name).lower()
-        parent = fp.parent.name.lower()
-        rel = fp.relative_to(demux_dir).as_posix().lower()
-        if base == norm_key or parent == norm_key:
-            exact.append(fp)
-        elif norm_key in base or norm_key in parent or norm_key in rel:
-            partial.append(fp)
-
-    matches = exact if exact else partial
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
-        listed = ", ".join(sorted(fp.relative_to(demux_dir).as_posix() for fp in candidates[:20]))
-        raise FileNotFoundError(f"No demultiplexed FASTQ matched sample key '{sample_key}' in {demux_dir}. Found: {listed}")
-    listed = ", ".join(sorted(fp.relative_to(demux_dir).as_posix() for fp in matches[:20]))
-    raise FileNotFoundError(f"Multiple demultiplexed FASTQ files matched sample key '{sample_key}' in {demux_dir}: {listed}")
-
-
 def runtime_path(value: Path | str, runtime: str) -> str:
     text = str(value)
     if runtime == "wsl":
@@ -248,7 +219,7 @@ def user_path(value: str, runtime: str) -> str:
 def resolve_output_dir(value: str, runtime: str) -> Path:
     value = clean_user_path(value)
     if not value:
-        return RESULTS_DIR.resolve()
+        raise ValueError("Please select an output root folder before starting the job")
 
     # On WSL/Linux hosts, accept Windows-style absolute paths from the UI.
     if os.name != "nt" and looks_like_windows_path(value):
@@ -276,13 +247,97 @@ def resolve_local_input_path(value: str) -> Path:
     if not value:
         raise ValueError("reads_path is empty")
     if looks_like_windows_path(value):
+        if os.name != "nt":
+            return Path(windows_path_to_wsl(value)).expanduser().resolve()
         return Path(value).expanduser().resolve()
     if value.startswith("/mnt/") and os.name == "nt":
         return Path(wsl_path_to_windows(value)).expanduser().resolve()
     return Path(value).expanduser().resolve()
 
 
+def picker_backend() -> str:
+    """Prefer Windows Explorer dialogs when the server is running in WSL."""
+    if os.name == "nt" or shutil.which("powershell.exe"):
+        return "windows"
+    if tk is not None and filedialog is not None:
+        return "tk"
+    return ""
+
+
+def pick_windows_path(kind: str) -> str:
+    dialogs = {
+        "pod5_file": """
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.OpenFileDialog
+$dialog.Title = 'Select POD5 file'
+$dialog.Filter = 'POD5 files (*.pod5)|*.pod5|All files (*.*)|*.*'
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.FileName) }
+""",
+        "detect_reads_file": """
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.OpenFileDialog
+$dialog.Title = 'Select detect pipeline reads'
+$dialog.Filter = 'Reads files (*.fastq;*.fq;*.fastq.gz;*.fq.gz;*.fa;*.fasta;*.fa.gz;*.fasta.gz)|*.fastq;*.fq;*.fastq.gz;*.fq.gz;*.fa;*.fasta;*.fa.gz;*.fasta.gz|All files (*.*)|*.*'
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.FileName) }
+""",
+        "pod5_dir": """
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = 'Select POD5 folder'
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }
+""",
+        "output_dir": """
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = 'Select output folder'
+$dialog.ShowNewFolderButton = $true
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }
+""",
+    }
+    script = dialogs.get(kind)
+    if not script:
+        raise ValueError(f"Unsupported picker kind: {kind}")
+
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-STA", "-Command", script],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError("Windows PowerShell is not available for the file picker") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("The file picker timed out without a selection") from exc
+
+    if result.returncode != 0:
+        detail = result.stderr.strip() or "Windows file picker failed"
+        raise RuntimeError(detail)
+
+    selected = result.stdout.strip()
+    if not selected:
+        raise ValueError("No path selected")
+    return selected
+
+
 def pick_local_path(kind: str) -> str:
+    if picker_backend() == "windows":
+        return pick_windows_path(kind)
+
     if tk is None or filedialog is None:
         raise RuntimeError("Native file picker is not available in this Python environment")
 
@@ -328,9 +383,7 @@ def get_field(fields: dict[str, str], name: str, default: str = "") -> str:
 
 def build_pipeline_args(fields: dict[str, str], reads_path: Path, outdir: Path, runtime: str) -> list[str]:
     sample_id = sanitize_id(get_field(fields, "sample_id"))
-    human_index = clean_user_path(get_field(fields, "human_index"))
-    if not human_index:
-        raise ValueError("human_index is required")
+    human_index = clean_user_path(get_field(fields, "human_index")) or str(DEFAULT_HUMAN_REFERENCE)
 
     threads = get_field(fields, "threads", "8")
     min_len = get_field(fields, "min_len", "200")
@@ -359,12 +412,16 @@ def build_pipeline_args(fields: dict[str, str], reads_path: Path, outdir: Path, 
         "--blast_identity", blast_identity,
         "--blast_scovs_min", blast_scovs_min,
     ]
+    for setting in ("rrna_reference", "rrna_taxonomy"):
+        if value := get_field(fields, setting):
+            args.extend((f"--{setting}", user_path(value, runtime)))
 
     for flag in [
         "skip_len_filter",
         "skip_rm_human",
         "skip_flye",
         "skip_kraken",
+        "skip_rrna",
         "skip_mapping",
         "skip_blast",
     ]:
@@ -410,14 +467,53 @@ def preprocess_reads_for_job(job: Job, log) -> Path:
     dorado_model = normalize_dorado_model(get_field(job.fields, "dorado_model"))
     dorado_device = normalize_dorado_device(get_field(job.fields, "dorado_device", "auto"))
     dorado_kit_name = get_field(job.fields, "dorado_kit_name")
-    demux_name = get_field(job.fields, "dorado_demux_name") or job.sample_id
     if not dorado_model:
         raise ValueError("dorado_model is required when input reads are POD5")
     if not dorado_kit_name:
         raise ValueError("dorado_kit_name is required when input reads are POD5")
 
-    work_dir = job.preprocess_dir
-    work_dir.mkdir(parents=True, exist_ok=True)
+    # Use a private staging directory on the same filesystem as the selected output.
+    with tempfile.TemporaryDirectory(prefix=".dppp-dorado-", dir=job.demux_dir) as staging:
+        work_dir = Path(staging)
+        demux_dir = run_dorado(job, log, work_dir, dorado_model, dorado_device, dorado_kit_name)
+        candidates = sorted({fp for pattern in ("*.fastq", "*.fq", "*.fastq.gz", "*.fq.gz")
+                             for fp in demux_dir.rglob(pattern) if fp.is_file()})
+        if not candidates:
+            raise FileNotFoundError("Dorado demux completed but no FASTQ files were produced")
+        with job.lock:
+            if job.status == "cancelled":
+                return job.demux_dir
+            job.demux_files = publish_demux_files(candidates, job.demux_dir)
+    log.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] STEP 0 DONE: "
+              f"Dorado created {len(job.demux_files)} FASTQ files in {job.demux_dir}\n")
+    log.flush()
+    return job.demux_dir
+
+
+def publish_demux_files(sources: list[Path], destination: Path) -> tuple[str, ...]:
+    names = tuple(source.name for source in sources)
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError("Dorado produced duplicate FASTQ filenames")
+    reserved = []
+    try:
+        for name in names:
+            target = destination / name
+            # Reserve every filename before moving any output. Never overwrite another run.
+            with target.open("xb"):
+                reserved.append(target)
+        for source, target in zip(sources, reserved):
+            source.replace(target)
+    except OSError as exc:
+        for target in reserved:
+            target.unlink(missing_ok=True)
+        if isinstance(exc, FileExistsError):
+            raise FileExistsError(f"Demux output already exists: {exc.filename}. Choose another output folder.") from exc
+        raise
+    return names
+
+
+def run_dorado(job, log, work_dir, dorado_model, dorado_device, dorado_kit_name):
+    reads_path = job.reads_path
     basecalled_fastq = work_dir / f"{job.sample_id}.basecalled.fastq"
     demux_dir = work_dir / "demux"
     demux_dir.mkdir(parents=True, exist_ok=True)
@@ -459,10 +555,7 @@ def preprocess_reads_for_job(job: Job, log) -> Path:
     if rc != 0:
         raise RuntimeError(f"Dorado preprocessing failed (exit={rc}): {shlex.join(demux_cmd)}")
 
-    reads_fastq = find_demux_fastq(demux_dir, demux_name)
-    log.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] STEP 0 DONE: selected demux FASTQ = {reads_fastq}\n")
-    log.flush()
-    return reads_fastq
+    return demux_dir
 
 
 def validate_pod5_input(job: Job) -> None:
@@ -496,9 +589,11 @@ def write_job_state(job: Job) -> None:
     (job.job_dir / "job.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
-def start_job(job: Job) -> None:
+def start_job(job: Job, *, background: bool = True) -> None:
     def runner() -> None:
         with job.lock:
+            if job.status == "cancelled":
+                return
             job.status = "running"
             write_job_state(job)
 
@@ -510,40 +605,157 @@ def start_job(job: Job) -> None:
             try:
                 if job.job_type == "dorado":
                     validate_pod5_input(job)
-                    reads_path = preprocess_reads_for_job(job, log)
-                    log.write(f"Selected demux FASTQ: {reads_path}\n")
+                    demux_dir = preprocess_reads_for_job(job, log)
+                    log.write(f"Dorado output folder: {demux_dir}\n")
                     log.flush()
                     rc = 0
                 elif job.job_type == "detect":
                     validate_detect_reads_input(job)
                     pipeline_args = build_pipeline_args(job.fields, job.reads_path, job.outdir, job.runtime)
                     job.command = build_command(pipeline_args, job.runtime)
+                    if job.runtime == "wsl":
+                        pid_file = runtime_path(job.job_dir / "pipeline.pid", "wsl")
+                        stop_file = runtime_path(job.job_dir / "cancel.requested", "wsl")
+                        wrapper = (f"echo $$ > {shlex.quote(pid_file)}; "
+                                   f"if [ -e {shlex.quote(stop_file)} ]; then exit 130; fi; "
+                                   "exec " + shlex.join(["python3", *pipeline_args]))
+                        job.command[-1] = "exec setsid bash -c " + shlex.quote(wrapper)
                     write_job_state(job)
                     log.write("Command:\n")
                     log.write(shlex.join(job.command) + "\n\n")
                     log.flush()
-                    job.process = subprocess.Popen(
-                        job.command,
-                        cwd=str(PROJECT_ROOT),
-                        stdout=log,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                    )
+                    with job.lock:
+                        if job.status == "cancelled":
+                            return
+                        job.process = subprocess.Popen(
+                            job.command,
+                            cwd=str(PROJECT_ROOT),
+                            stdout=log,
+                            stderr=subprocess.STDOUT,
+                            text=True,
+                            start_new_session=os.name != "nt",
+                        )
                     rc = job.process.wait()
                 else:
                     raise ValueError(f"Unsupported job type: {job.job_type}")
                 with job.lock:
                     job.returncode = rc
-                    job.status = "finished" if rc == 0 else "failed"
+                    if job.status != "cancelled":
+                        job.status = "finished" if rc == 0 else "failed"
+                        if rc != 0:
+                            job.error = f"Pipeline exited with code {rc}; see the sample log for details"
             except Exception as exc:
                 with job.lock:
                     job.error = str(exc)
-                    job.status = "failed"
+                    if job.status != "cancelled":
+                        job.status = "failed"
                 log.write(f"\n[ERROR] {exc}\n")
 
         write_job_state(job)
 
-    threading.Thread(target=runner, daemon=True).start()
+    if background:
+        threading.Thread(target=runner, daemon=True).start()
+    else:
+        runner()
+
+
+def cancel_job(job: Job) -> None:
+    with job.lock:
+        if job.status in {"queued", "running"}:
+            job.status = "cancelled"
+            (job.job_dir / "cancel.requested").touch()
+            if job.process is not None and job.process.poll() is None:
+                if job.runtime == "wsl":
+                    pid_file = runtime_path(job.job_dir / "pipeline.pid", "wsl")
+                    command = ["wsl"]
+                    if DEFAULT_WSL_DISTRO:
+                        command.extend(["-d", DEFAULT_WSL_DISTRO])
+                    command.extend(["bash", "-lc", f"if [ -f {shlex.quote(pid_file)} ]; then read -r pid < {shlex.quote(pid_file)}; case $pid in ''|*[!0-9]*) exit 1;; esac; kill -KILL -- -$pid 2>/dev/null || true; fi"])
+                    subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                elif os.name == "nt":
+                    result = subprocess.run(["taskkill", "/PID", str(job.process.pid), "/T", "/F"],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                    if result.returncode and job.process.poll() is None:
+                        job.process.kill()
+                else:
+                    try:
+                        os.killpg(job.process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            write_job_state(job)
+
+
+def prepare_detect_batch(fields: dict, rows: list) -> list[Job]:
+    if not isinstance(fields, dict) or not all(isinstance(v, str) for v in fields.values()):
+        raise ValueError("Invalid shared settings")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Add at least one sample")
+    runtime = choose_runtime(get_field(fields, "detect_runtime", DEFAULT_RUNTIME))
+    outdir = resolve_output_dir(get_field(fields, "detect_outdir"), runtime)
+    jobs, errors, seen = [], [], set()
+    for number, row in enumerate(rows, 1):
+        try:
+            if not isinstance(row, dict):
+                raise ValueError("Invalid sample row")
+            raw_id = get_field(row, "sample_id")
+            if not raw_id:
+                raise ValueError("Sample ID is required")
+            sid = sanitize_id(raw_id)
+            if sid.casefold() in seen:
+                raise ValueError(f"Duplicate Sample ID after normalization: {sid}")
+            seen.add(sid.casefold())
+            reads = resolve_local_input_path(get_field(row, "reads_path"))
+            if not is_detect_reads_input(reads):
+                raise ValueError("Reads must be an existing FASTQ/FASTA file")
+            job_fields = dict(fields, sample_id=sid, detect_reads_path=str(reads))
+            jobs.append(make_job("detect", sid, runtime, outdir, reads, job_fields))
+        except ValueError as exc:
+            errors.append({"row": number, "error": str(exc)})
+    if errors:
+        raise BatchValidationError(errors)
+    return jobs
+
+
+class BatchValidationError(ValueError):
+    def __init__(self, errors):
+        super().__init__("Please correct the highlighted sample rows")
+        self.errors = errors
+
+
+def batch_payload(batch: dict) -> dict:
+    with BATCH_LOCK:
+        jobs = [{"id": j.id, "sample_id": j.sample_id, "reads_path": str(j.reads_path),
+                 "status": j.status, "error": j.error, "returncode": j.returncode} for j in batch["jobs"]]
+        terminal = {"finished", "failed", "cancelled"}
+        return {"id": batch["id"], "status": batch["status"], "jobs": jobs,
+                "completed": sum(j["status"] in terminal for j in jobs), "total": len(jobs),
+                "outdir": str(batch["jobs"][0].outdir)}
+
+
+def start_batch(jobs: list[Job]) -> dict:
+    batch = {"id": uuid.uuid4().hex, "jobs": jobs, "status": "queued", "stopped": False}
+    jobs[0].outdir.mkdir(parents=True, exist_ok=True)
+    for job in jobs:
+        write_job_state(job)
+    with JOBS_LOCK:
+        JOBS.update({j.id: j for j in jobs})
+    with BATCH_LOCK:
+        BATCHES[batch["id"]] = batch
+    def runner():
+        with BATCH_LOCK:
+            if batch["stopped"]:
+                return
+            batch["status"] = "running"
+        for job in jobs:
+            with BATCH_LOCK:
+                if batch["stopped"]:
+                    break
+            start_job(job, background=False)
+        with BATCH_LOCK:
+            batch["status"] = "cancelled" if batch["stopped"] else "finished"
+    batch["thread"] = threading.Thread(target=runner, daemon=True)
+    batch["thread"].start()
+    return batch
 
 
 def parse_multipart(body: bytes, content_type: str) -> tuple[dict[str, str], dict[str, tuple[str, bytes]]]:
@@ -592,19 +804,11 @@ def tail_file(path: Path, max_bytes: int = 120_000) -> str:
 
 
 def list_result_files(job: Job) -> list[dict[str, str | int]]:
-    base_dir = job.final_dir
-    if job.job_type == "dorado":
-        if job.demux_dir.exists():
-            base_dir = job.demux_dir
-        elif job.preprocess_dir.exists():
-            base_dir = job.preprocess_dir
-        else:
-            return []
-    elif not base_dir.exists():
-        return []
+    base_dir = job.demux_dir if job.job_type == "dorado" else job.final_dir
+    files = (base_dir / name for name in sorted(job.demux_files)) if job.job_type == "dorado" else sorted(base_dir.rglob("*"))
 
     out = []
-    for fp in sorted(base_dir.rglob("*")):
+    for fp in files:
         if fp.is_file():
             rel = fp.relative_to(base_dir).as_posix()
             out.append({
@@ -640,7 +844,7 @@ def job_payload(job: Job) -> dict:
         "error": job.error,
         "logs": {
             "web_runner": tail_file(job.log_path),
-            "pipeline": tail_file(job.pipeline_log_path),
+            "pipeline": tail_file(job.pipeline_log_path) if job.job_type == "detect" else "",
         },
         "files": list_result_files(job),
         "summary_url": summary_files[0]["url"] if summary_files else None,
@@ -655,11 +859,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_json(self, payload: dict, status: int = 200) -> None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def send_file(self, path: Path, download_name: str | None = None) -> None:
         if not path.exists() or not path.is_file():
@@ -667,13 +874,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         data = path.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
-        if download_name:
-            self.send_header("Content-Disposition", f'inline; filename="{download_name}"')
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            if download_name:
+                self.send_header("Content-Disposition", f'inline; filename="{download_name}"')
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -697,11 +907,23 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({
                 "ok": True,
                 "project_root": str(PROJECT_ROOT),
+                "default_human_index": str(DEFAULT_HUMAN_REFERENCE),
+                "human_reference_ready": DEFAULT_HUMAN_REFERENCE.is_file(),
                 "runtime_default": DEFAULT_RUNTIME,
                 "wsl_available": bool(shutil.which("wsl")),
-                "native_picker_available": tk is not None and filedialog is not None,
-                "detect_picker_available": tk is not None and filedialog is not None,
+                "native_picker_available": bool(picker_backend()),
+                "detect_picker_available": bool(picker_backend()),
+                "picker_backend": picker_backend(),
             })
+            return
+
+        match = re.fullmatch(r"/api/batches/([^/]+)", path)
+        if match:
+            batch = BATCHES.get(unquote(match.group(1)))
+            if not batch:
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            self.send_json(batch_payload(batch))
             return
 
         if path == "/api/jobs":
@@ -727,11 +949,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             relpath = unquote(match.group(2))
-            base_dir = job.demux_dir if job.job_type == "dorado" and job.demux_dir.exists() else (
-                job.preprocess_dir if job.job_type == "dorado" else job.final_dir
-            )
+            if job.job_type == "dorado" and relpath not in job.demux_files:
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            base_dir = job.demux_dir if job.job_type == "dorado" else job.final_dir
             target = (base_dir / relpath).resolve()
-            if not str(target).startswith(str(base_dir.resolve())):
+            if not target.is_relative_to(base_dir.resolve()):
                 self.send_error(HTTPStatus.BAD_REQUEST)
                 return
             self.send_file(target, Path(relpath).name)
@@ -761,6 +984,35 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"path": selected})
             except Exception as exc:
                 self.send_json({"error": str(exc)}, status=400)
+            return
+
+        if parsed.path == "/api/batches/detect":
+            try:
+                data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid batch request")
+                jobs = prepare_detect_batch(data.get("fields"), data.get("samples"))
+                batch = start_batch(jobs)
+                self.send_json(batch_payload(batch), status=201)
+            except BatchValidationError as exc:
+                self.send_json({"error": str(exc), "errors": exc.errors}, status=400)
+            except (ValueError, TypeError, OSError) as exc:
+                self.send_json({"error": str(exc)}, status=400)
+            return
+
+        match = re.fullmatch(r"/api/batches/([^/]+)/cancel", parsed.path)
+        if match:
+            batch = BATCHES.get(unquote(match.group(1)))
+            if not batch:
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            with BATCH_LOCK:
+                if batch["status"] in {"queued", "running"}:
+                    batch["stopped"] = True
+                    batch["status"] = "cancelled"
+                    for job in batch["jobs"]:
+                        cancel_job(job)
+            self.send_json(batch_payload(batch))
             return
 
         if parsed.path == "/api/jobs/dorado":
@@ -819,10 +1071,7 @@ class Handler(BaseHTTPRequestHandler):
             if not job:
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
-            if job.process and job.status == "running":
-                job.process.terminate()
-                job.status = "cancelled"
-                write_job_state(job)
+            cancel_job(job)
             self.send_json(job_payload(job))
             return
 

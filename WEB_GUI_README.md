@@ -20,7 +20,13 @@ depends on Linux bioinformatics tools.
 The main pipeline runs in `DPPP`. Recentrifuge runs in a separate environment
 named `DPPP-rcf`, because it may require a newer Python version.
 
-On Windows, open WSL first and move to the project folder. For example:
+Target mapping now screens and separates 16S/23S before alignment. Prepare the
+RefSeq bundle and taxdump with the instructions in [README.md](README.md).
+The database settings accept a custom marker bundle and NCBI taxonomy path
+for the WSL or Linux runtime. The skip checkbox is for explicit legacy runs.
+
+On Windows, double-click `start_pipeline_web.bat`. It opens the browser once
+the local server for this checkout is ready. To start from WSL manually:
 
 ```bash
 cd /mnt/d/YiLun/Detect_potential_pathogen_genome_for_publish
@@ -78,23 +84,34 @@ denovo-contig Kraken/Recentrifuge and denovo-contig blastn are skipped.
 
 ## Output
 
-By default, web-submitted jobs write to:
+Detect requires an output root. Both single and batch runs write each sample
+under that selected folder:
 
 ```text
-web_runs/results/<sample_id>/
+<selected detect output>/<sample_id>/
 ```
 
 The browser monitor shows the live pipeline log and links files from:
 
 ```text
-web_runs/results/<sample_id>/final_results/
+<selected detect output>/<sample_id>/final_results/
 ```
 
-Users can also fill an output folder in the advanced settings.
+In Batch mode, enter one read file and Sample ID per row. Output and pipeline
+settings are shared; the samples run sequentially and have separate results.
+
+POD5 basecalling and demultiplexing require a separate Dorado installation.
+Make the `dorado` executable available on `PATH` where DPPP runs its commands
+(WSL when using the Windows launcher). FASTQ and FASTA inputs can go directly
+to Detect.
+
+Dorado puts per-barcode FASTQ files directly in the selected Dorado output
+folder. The basecalled FASTQ and demux staging directory are temporary. If
+an existing FASTQ would be overwritten, the job reports a filename conflict.
 
 ## Windows troubleshooting
 
-There is no Windows `.bat` launcher. Open WSL manually and run:
+If the Windows launcher cannot start, open WSL manually and run:
 
 ```bash
 cd /mnt/d/YiLun/Detect_potential_pathogen_genome_for_publish

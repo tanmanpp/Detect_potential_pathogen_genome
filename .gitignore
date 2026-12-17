@@ -12,3 +12,6 @@ output/
 *.fastq.gz
 *.fq.gz
 
+
+/rrna_ref/
+/ref/

@@ -2,12 +2,16 @@
 # -*- coding: utf-8 -*-
 
 import argparse
+import json
 import subprocess
 from pathlib import Path
 import sys
 import time
 import shutil
 import re
+import tempfile
+
+from rrna_screen import archive_mapping_reads, screen as screen_rrna, validate_reference as validate_rrna_reference
 
 def run_cmd(cmd, log_fp: Path, cwd: Path | None = None, allow_fail: bool = False) -> bool:
     """執行 shell 指令，stdout/stderr 同步寫入 log，失敗就中止。"""
@@ -204,6 +208,7 @@ def main():
     default_blast_script = project_root / "tools" / "run_blastn_with_virulent_database.sh"
     default_report_script = project_root / "tools" / "generate_pipeline_summary_html.py"
     default_vfdb = project_root / "VFDB" / "VFDB_setA_nt_rename.fas"
+    default_human_reference = project_root / "ref" / "GCF_000001405.40_GRCh38.p14_genomic.fna.gz"
 
     ap = argparse.ArgumentParser(
         description="Detect potential pathogen pipeline (len filter -> rm human -> flye -> kraken2/rcf -> mapping -> blastn)",
@@ -212,14 +217,15 @@ def main():
 
     ap.add_argument("-i", "--reads", required=True, help="輸入 FASTQ（建議為 demux 後單一樣本 reads）")
     ap.add_argument("-sid", "--sample_id", required=True, help="樣本 ID（會用於輸出檔名/資料夾）")
-    ap.add_argument("-o", "--outdir", default="output", help="輸出根目錄")
+    ap.add_argument("-o", "--outdir", required=True, help="輸出根目錄（其下保留 sample ID 資料夾）")
     ap.add_argument("-t", "--threads", type=int, default=8, help="threads")
 
     # Step 1: seqkit
     ap.add_argument("--min_len", type=int, default=200, help="SeqKit length filter 最小長度")
 
     # Step 2: human removal
-    ap.add_argument("--human_index", required=True, help="minimap2 human index prefix（例如 hg38.mmi 或 minimap2 index prefix）")
+    ap.add_argument("--human_index", default=str(default_human_reference),
+                    help="minimap2 human reference or index path")
 
     # Step 4: kraken2 + rcf
     ap.add_argument("--kraken_db", default="/home/yilun/YiLun/kraken_database/standard", help="Kraken2 DB 路徑")
@@ -232,6 +238,15 @@ def main():
     ap.add_argument("--vg_bacteria", default=str(project_root / "Bacteria"), help="Bacteria genomes dir")
     ap.add_argument("--vg_virus", default=str(project_root / "Virus"), help="Virus genomes dir")
     ap.add_argument("--vg_parasite", default=str(project_root / "Parasite"), help="Parasite genomes dir")
+    ap.add_argument("--rrna_reference", type=Path, default=project_root / "rrna_ref",
+                    help="Prepared local RefSeq 16S/23S reference directory")
+    ap.add_argument("--rrna_taxonomy", type=Path, default=None,
+                    help="NCBI Taxonomy directory containing nodes.dmp and names.dmp (default: rrna_reference/taxonomy)")
+    ap.add_argument("--rrna_min_bp", type=int, default=200, help="Minimum local rRNA mapping span")
+    ap.add_argument("--rrna_min_identity", type=float, default=85, help="Minimum local rRNA mapping identity percent")
+    ap.add_argument("--rrna_min_flank_bp", type=int, default=200, help="Minimum length of a trimmed flank")
+    ap.add_argument("--rrna_max_passes", type=int, default=6, help="Maximum marker screening passes, including final verification")
+    ap.add_argument("--skip_rrna", action="store_true", help="Use pre-rRNA-screen mapping behavior")
 
     # Step 6: blastn
     ap.add_argument("--blast_script", default=str(default_blast_script),
@@ -256,7 +271,12 @@ def main():
 
     reads_in = Path(args.reads)
     ensure_exists(reads_in, "輸入 reads FASTQ")
+    taxonomy_dir = args.rrna_taxonomy or args.rrna_reference / "taxonomy"
+    if not args.skip_mapping and not args.skip_rrna:
+        validate_rrna_reference(args.rrna_reference, taxonomy_dir)
 
+    if not args.outdir.strip():
+        ap.error("--outdir must specify an output folder")
     out_root = Path(args.outdir).resolve()
     out_root.mkdir(parents=True, exist_ok=True)
 
@@ -267,6 +287,7 @@ def main():
     step2_dir = out_root / sid / "02_rm_human"
     denovo_dir = out_root / sid / "03_denovo_flye"
     kraken_dir = out_root / sid / "04_kraken_rcf"
+    rrna_dir = out_root / sid / "04b_rrna"
     mapping_dir = out_root / sid / "05_mapping_multi_genomes"
     blast_dir = out_root / sid / "06_blastn_vfdb"
     log_dir = out_root / sid / "logs"
@@ -442,30 +463,65 @@ def main():
     # -------------------------
     # STEP 5) mapping_multi_genomes.py (跑三次：Bacteria/Virus/Parasite)
     # -------------------------
+    mapping_fastq = rmhum_fastq
+    rrna_summary = None
+    vg_sets = {"Bacteria": Path(args.vg_bacteria), "Virus": Path(args.vg_virus),
+               "Parasite": Path(args.vg_parasite)}
     if not args.skip_mapping:
         ensure_exists(Path(args.mapping_script), "mapping_multi_genomes.py")
-        vg_sets = [
-            ("Bacteria", Path(args.vg_bacteria)),
-            ("Virus", Path(args.vg_virus)),
-            ("Parasite", Path(args.vg_parasite)),
-        ]
-        for label, vgdir in vg_sets:
-            note(f"STEP 5 START: mapping {label}", log_fp)
+        for label, vgdir in vg_sets.items():
             ensure_exists(vgdir, f"{label} genome dir")
-            out_d = mapping_dir / label
-            out_d.mkdir(parents=True, exist_ok=True)
+        mapping_has_input = True
+        if not args.skip_rrna:
+            note("STEP 4b START: separate and classify 16S/23S before genome mapping", log_fp)
+            mapping_fastq = screen_rrna(rmhum_fastq, rrna_dir, args.rrna_reference, taxonomy_dir,
+                                        vg_sets, args.threads, min_bp=args.rrna_min_bp,
+                                        min_identity=args.rrna_min_identity, min_flank=args.rrna_min_flank_bp,
+                                        max_passes=args.rrna_max_passes)
+            rrna_summary = rrna_dir / "rrna_summary.json"
+            rrna_counts = json.loads(rrna_summary.read_text(encoding="utf-8"))["counts"]
+            residual = rrna_counts.get("residual_marker_fragments", 0)
+            if residual:
+                note(f"[WARNING] 16S/23S still detected in {residual} fragment(s) after "
+                     f"{args.rrna_max_passes - 1} trim passes. Retaining the fragments for mapping.", log_fp)
+            mapping_has_input = rrna_counts.get("mapping_fragments", 0) > 0
+            note(f"STEP 4b DONE: mapping input {mapping_fastq}", log_fp)
 
-            run_cmd(
-                ["python", str(Path(args.mapping_script)),
-                 "-f1", str(rmhum_fastq),
-                 "-VGdir", str(vgdir),
-                 "-t", str(args.threads),
-                 "-sid", str(sid),
-                 "--keep_bam",
-                 "-oD", str(out_d)],
-                log_fp
-            )
-            note(f"STEP 5 DONE: mapping {label}", log_fp)
+        with tempfile.TemporaryDirectory(prefix=".dppp-mapping-", dir=mapping_dir.parent) as scratch:
+            scratch = Path(scratch)
+            new_mapping = scratch / "mapping"
+            new_mapping.mkdir()
+            if mapping_has_input:
+                for label, vgdir in vg_sets.items():
+                    note(f"STEP 5 START: mapping {label}", log_fp)
+                    run_cmd(
+                        [sys.executable, str(Path(args.mapping_script)),
+                         "-f1", str(mapping_fastq), "-VGdir", str(vgdir),
+                         "-t", str(args.threads), "-sid", str(sid),
+                         "--keep_bam", "-oD", str(new_mapping / label)],
+                        log_fp,
+                    )
+                    note(f"STEP 5 DONE: mapping {label}", log_fp)
+            else:
+                note("STEP 5 SKIP: no fragments remain after rRNA screening", log_fp)
+            mapping_dir.rename(scratch / "previous")
+            try:
+                new_mapping.rename(mapping_dir)
+            except OSError:
+                (scratch / "previous").rename(mapping_dir)
+                raise
+        for old_output in final_dir.glob("mapping__*.coverage"):
+            old_output.unlink()
+        (final_dir / "mapping_summary.csv").unlink(missing_ok=True)
+        if rrna_summary is None:
+            for name in ("rrna_summary.json", "rrna_taxonomy.tsv"):
+                (final_dir / name).unlink(missing_ok=True)
+    elif (not args.skip_rrna and (final_dir / "rrna_summary.json").is_file()
+          and (rrna_dir / "rrna_summary.json").is_file()):
+        rrna_summary = rrna_dir / "rrna_summary.json"
+        mapping_fastq = rrna_dir / "mapping_reads.fastq"
+        if not mapping_fastq.is_file():
+            mapping_fastq = rrna_dir / "mapping_reads.fastq.gz"
 
     # -------------------------
     # STEP 6) Blastn with virulence DB (reads & contigs 各跑一份)
@@ -702,13 +758,20 @@ def main():
     ensure_exists(report_script, "generate_pipeline_summary_html.py")
 
     summary_html = final_dir / f"{sid}.summary_report.html"
+    rrna_report_args = []
+    if rrna_summary:
+        _copy_to_final(rrna_summary, final_dir)
+        _copy_to_final(rrna_dir / "rrna_taxonomy.tsv", final_dir)
+        rrna_report_args = ["--rrna_summary", str(final_dir / rrna_summary.name),
+                            "--mapping_parents", str(rrna_dir / "mapping_parents.tsv")]
 
     run_cmd(
         ["python", str(report_script),
         "--final_dir", str(final_dir),
         "--sid", str(sid),
         "--mapping_reads_dir", str(mapping_dir),
-        "--fastq", str(rmhum_fastq),
+        "--fastq", str(mapping_fastq),
+        *rrna_report_args,
         "--out", str(summary_html)],
         log_fp
     )
@@ -731,6 +794,10 @@ def main():
         f"  - blastn : {'YES' if blast_has_result else 'NO'}"
     )
     note(summary, log_fp)
+
+    if rrna_summary is not None and mapping_fastq == rrna_dir / "mapping_reads.fastq":
+        archive = archive_mapping_reads(mapping_fastq)
+        note(f"[INFO] archived rRNA-screened mapping reads: {archive}", log_fp)
 
     print(f"[OK] Pipeline finished. Output: {out_root / sid}")
     print(f"[LOG] {log_fp}")

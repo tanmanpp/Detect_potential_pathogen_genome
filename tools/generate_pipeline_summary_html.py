@@ -240,7 +240,7 @@ def collect_mapping(final_dir: Path):
     return cats
 
 
-def collect_mapping_bam_pie_data(mapping_reads_dir: Path, fastq_ids: set = None):
+def collect_mapping_bam_pie_data(mapping_reads_dir: Path, fastq_ids: set = None, parents: dict = None):
     """
     mapping_reads_dir/
       Bacteria/ Parasite/ Virus/  →  mapping_*_sorted.bam
@@ -264,6 +264,7 @@ def collect_mapping_bam_pie_data(mapping_reads_dir: Path, fastq_ids: set = None)
     categories = ["Bacteria", "Parasite", "Virus"]
     genome_sets = {}   # label -> set of primary-mapped read IDs
     genome_meta = {}   # label -> {category, genome_name}
+    parents = parents or {}
 
     for category in categories:
         cat_dir = mapping_reads_dir / category
@@ -283,6 +284,8 @@ def collect_mapping_bam_pie_data(mapping_reads_dir: Path, fastq_ids: set = None)
             # Intersect with fastq universe if provided
             if fastq_ids is not None:
                 read_ids &= fastq_ids
+            if parents:
+                read_ids = {parents.get(read, read) for read in read_ids}
             genome_sets[label] = read_ids
             genome_meta[label] = {"category": category, "genome_name": gname}
 
@@ -291,6 +294,8 @@ def collect_mapping_bam_pie_data(mapping_reads_dir: Path, fastq_ids: set = None)
         all_mapped |= s
     total_mapped = len(all_mapped)
 
+    if parents and fastq_ids is not None:
+        fastq_ids = {parents.get(read, read) for read in fastq_ids}
     fastq_total    = len(fastq_ids) if fastq_ids else 0
     unmapped_count = len(fastq_ids - all_mapped) if fastq_ids else 0
 
@@ -499,7 +504,7 @@ def build_sample_info(sid: str, final_dir: Path, fastq_path: Path = None, upset_
     return info
 
 
-def render_index(mapping_data, blast_data, sample_info) -> str:
+def render_index(mapping_data, blast_data, sample_info, has_rrna=False) -> str:
     mapping_counts = {k: len(v) for k, v in mapping_data.items()}
     blast_counts = {
         k: {
@@ -538,6 +543,7 @@ def render_index(mapping_data, blast_data, sample_info) -> str:
         <a class="stat"          href="#blast"><div class="label">species_counts files</div><div class="value">{blast_counts.get("rm_human", {}).get("species_counts", 0) + blast_counts.get("contigs", {}).get("species_counts", 0)}</div></a>
       </div>
       <nav class="topnav">
+        {'<a href="#rrna">16S／23S 分類</a>' if has_rrna else ''}
         <a href="#mapping">🧬 Mapping</a>
         <a href="#blast">🔬 Blast virulence</a>
       </nav>
@@ -903,19 +909,103 @@ _UPSET_JS = """
 </script>
 """
 
-def build_html(final_dir: Path, sid: str, mapping_reads_dir: Path = None, fastq_path: Path = None) -> str:
+_RRNA_CHART_CSS = """
+#rrna .rrna-bars { list-style:none; margin:.6rem 0 1rem; padding:0; }
+#rrna .rrna-bars li { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(2rem,2fr) auto;
+  align-items:center; gap:.65rem; padding:.22rem 0; }
+#rrna .rrna-bar-label { overflow-wrap:anywhere; }
+#rrna .rrna-bar-track { display:block; height:.65rem; border-radius:.2rem; background:#e6edf0; overflow:hidden; }
+#rrna .rrna-bar-fill { display:block; height:100%; background:#137a70; }
+#rrna .rrna-bar-fill.family { background:#5277a6; }
+#rrna .rrna-bar-fill.unresolved { background:#7b8994; }
+#rrna .rrna-bar-count { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+@media (max-width:480px) {
+  #rrna .rrna-bars li { grid-template-columns:minmax(0,1fr) auto; gap:.15rem .5rem; }
+  #rrna .rrna-bar-track { grid-column:1/-1; grid-row:2; }
+}
+"""
+
+
+def render_rrna_bars(taxa, total):
+    genera = [row for row in taxa if row["rank"] == "genus"]
+    counts = [(row["taxon"], row["count"], "genus") for row in genera[:5]]
+    counts.extend([
+        ("其他屬", sum(row["count"] for row in genera[5:]), "genus"),
+        ("只到科", sum(row["count"] for row in taxa if row["rank"] == "family"), "family"),
+        ("未定", sum(row["count"] for row in taxa if row["rank"] == "unresolved"), "unresolved"),
+    ])
+    rows = []
+    for name, count, rank in counts:
+        if not count:
+            continue
+        percentage = 100 * count / total
+        rows.append(
+            f'<li><span class="rrna-bar-label">{html.escape(name)}</span>'
+            '<span class="rrna-bar-track" aria-hidden="true">'
+            f'<span class="rrna-bar-fill {rank}" style="width:{percentage:.4f}%"></span></span>'
+            f'<span class="rrna-bar-count">{count:,} · {percentage:.1f}%</span></li>'
+        )
+    return (
+        '<p class="muted">前五個屬與其他分類結果。橫條以該標記的全部片段為分母。</p>'
+        f'<ul class="rrna-bars">{"".join(rows)}</ul>'
+    )
+
+
+def render_rrna_section(summary):
+    """Mark taxonomy matches to panel targets, independent of mapping positivity."""
+    counts = summary["counts"]
+    targets = summary["mapping_targets"]
+    mapping_names = defaultdict(list)
+    for target in targets:
+        for rank in ("genus", "family"):
+            if target[rank]:
+                mapping_names[rank, target[rank]].append(target["genome"])
+    out = ["<section id='rrna'><h1>16S／23S rRNA 分類</h1>", f"<style>{_RRNA_CHART_CSS}</style>",
+           f"<p>標記原始 reads {counts.get('marked_reads', 0):,} 條；"
+           f"保留合格側翼 {counts.get('saved_flanks', 0):,} 個；"
+           f"送進 mapping 的片段 {counts.get('mapping_fragments', 0):,} 個。</p>",
+           "<p>分類以抽出的 rRNA 片段計數。只有實際出現在表中的分類群會標示同屬或同科的 mapping 目標；"
+           "標示表示面板涵蓋該目標。</p>"]
+    rank_labels = {"genus":"屬","family":"科","unresolved":"未定"}
+    for marker in ("16S", "23S"):
+        taxa = sorted((row for row in summary["taxa"] if row["marker"] == marker),
+                      key=lambda row: (-row["count"], row["taxon"]))
+        total = sum(row["count"] for row in taxa)
+        out.append(f"<h2>{marker} rRNA（{total:,} 個片段）</h2>")
+        if total:
+            out.append(render_rrna_bars(taxa, total))
+            rows = [(rank_labels[row["rank"]], row["taxon"] or "未定", f"{row['count']:,}",
+                     f"{100*row['count']/total:.1f}%",
+                     "、".join(mapping_names[row["rank"], row["taxid"]]) or "—") for row in taxa]
+            out.append("<details><summary>查看詳細分類</summary>")
+            out.append(html_table(("位階","分類群","片段數","占同類標記","同分類群的 mapping 目標參考"), rows))
+            out.append("</details>")
+        else:
+            out.append("<p class='muted'>沒有偵測到符合門檻的片段。</p>")
+    out.append("</section>")
+    return "".join(out)
+
+
+def build_html(final_dir: Path, sid: str, mapping_reads_dir: Path = None, fastq_path: Path = None,
+               rrna_summary: dict = None, mapping_parents: Path = None) -> str:
     mapping_data = collect_mapping(final_dir)
     blast_data   = collect_blast(final_dir)
 
     upset_data = None
     if mapping_reads_dir is not None:
         fastq_ids  = read_fastq_ids(fastq_path) if fastq_path else None
-        upset_data = collect_mapping_bam_pie_data(mapping_reads_dir, fastq_ids=fastq_ids)
+        parents = {}
+        if mapping_parents:
+            with mapping_parents.open(encoding="utf-8", newline="") as handle:
+                parents = {r["fragment_id"]:r["original_read_id"] for r in csv.DictReader(handle, delimiter="	")}
+        upset_data = collect_mapping_bam_pie_data(mapping_reads_dir, fastq_ids=fastq_ids, parents=parents)
 
     sample_info = build_sample_info(sid, final_dir, fastq_path=fastq_path, upset_data=upset_data)
 
     body = []
-    body.append(render_index(mapping_data, blast_data, sample_info))
+    body.append(render_index(mapping_data, blast_data, sample_info, has_rrna=rrna_summary is not None))
+    if rrna_summary is not None:
+        body.append(render_rrna_section(rrna_summary))
     if upset_data is not None:
         body.append(render_upset_section(upset_data))
     body.append(render_mapping_section(mapping_data, final_dir))
@@ -1367,6 +1457,8 @@ def main():
                     help="directory with Bacteria/Parasite/Virus sub-folders containing sorted BAM files")
     ap.add_argument("--fastq",            default=None,
                     help="input fastq or fastq.gz; provides read universe for UpSet plot")
+    ap.add_argument("--rrna_summary", type=Path, help="JSON from the pre-mapping rRNA stage")
+    ap.add_argument("--mapping_parents", type=Path, help="Mapping flank to original read ID TSV")
     args = ap.parse_args()
 
     final_dir = Path(args.final_dir).resolve()
@@ -1385,7 +1477,10 @@ def main():
 
     html_text = build_html(final_dir, args.sid,
                            mapping_reads_dir=mapping_reads_dir,
-                           fastq_path=fastq_path)
+                           fastq_path=fastq_path,
+                           rrna_summary=json.loads(args.rrna_summary.read_text(encoding="utf-8"))
+                           if args.rrna_summary else None,
+                           mapping_parents=args.mapping_parents)
     out.write_text(html_text, encoding="utf-8")
     print(f"[OK] summary html written to: {out}")
 
