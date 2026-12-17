@@ -5,14 +5,14 @@ channels:
   - defaults
 dependencies:
   - python=3.10
-  - pandas
-  - openpyxl
-  - pysam
-  - colorama
-  - seqkit
-  - minimap2
-  - samtools
-  - flye
-  - kraken2
-  - blast
-  - pip
+  - pandas=2.3.3
+  - openpyxl=3.1.5
+  - pysam=0.24.1
+  - colorama=0.4.6
+  - seqkit=2.14.0
+  - minimap2=2.31
+  - samtools=1.25
+  - flye=2.9.7
+  - kraken2=2.17.2
+  - blast=2.17.0
+  - pip=26.2.1

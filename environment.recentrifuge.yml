@@ -5,4 +5,4 @@ channels:
   - defaults
 dependencies:
   - python=3.11
-  - recentrifuge
+  - recentrifuge=1.16.1

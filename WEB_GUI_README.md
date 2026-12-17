@@ -100,6 +100,11 @@ The browser monitor shows the live pipeline log and links files from:
 In Batch mode, enter one read file and Sample ID per row. Output and pipeline
 settings are shared; the samples run sequentially and have separate results.
 
+POD5 basecalling and demultiplexing require a separate Dorado installation.
+Make the `dorado` executable available on `PATH` where DPPP runs its commands
+(WSL when using the Windows launcher). FASTQ and FASTA inputs can go directly
+to Detect.
+
 Dorado puts per-barcode FASTQ files directly in the selected Dorado output
 folder. The basecalled FASTQ and demux staging directory are temporary. If
 an existing FASTQ would be overwritten, the job reports a filename conflict.
